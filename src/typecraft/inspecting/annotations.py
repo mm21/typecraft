@@ -323,7 +323,7 @@ class Annotation:
         if len(my_args) < len(other_args):
             my_args += [ANY] * (len(other_args) - len(my_args))
         elif len(other_args) < len(my_args):
-            my_args += [ANY] * (len(my_args) - len(other_args))
+            other_args += [ANY] * (len(my_args) - len(other_args))
 
         return all(
             my_arg.equals(other_arg, match_any=match_any)

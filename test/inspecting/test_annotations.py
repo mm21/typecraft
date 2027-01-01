@@ -268,6 +268,9 @@ def test_eq():
     assert Annotation(int) != Annotation(Any)
     assert Annotation(list[Any]) == Annotation(list[Any])
     assert Annotation(list) == Annotation(list[Any])
+    assert Annotation(list[Any]) == Annotation(list)
+    assert Annotation(list) != Annotation(list[int])
+    assert Annotation(list[int]) != Annotation(list)
     assert Annotation(list[int]) != Annotation(list[Any])
     assert Annotation(Literal["a", "b"]) != Annotation(Any)
 
