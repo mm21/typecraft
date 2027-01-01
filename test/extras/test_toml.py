@@ -151,3 +151,41 @@ def test_document():
         document.table_test.table_string_test
         is document.tomlkit_obj["table-test"]["table_string_test"]
     )
+
+
+class OptionalDocumentTest(BaseDocument):
+    int_test: int | None = None
+
+
+class ArrayDocumentTest(BaseDocument):
+    array_test: ArrayWrapper[int]
+
+
+def test_empty_document():
+    """
+    Test documents without any items, newly created and loaded.
+    """
+    assert OptionalDocumentTest().dumps() == ""
+
+    document = OptionalDocumentTest.loads("")
+    assert document.dumps() == ""
+
+    document.int_test = 1
+    assert document.dumps() == "int_test = 1\n"
+
+
+def test_empty_array():
+    """
+    Test that changes to empty arrays are propagated.
+    """
+    assert ArrayWrapper().tomlkit_obj == []
+
+    document = ArrayDocumentTest.loads("array_test = []\n")
+    document.array_test.append(1)
+    assert document.dumps() == "array_test = [1]\n"
+
+    # remove last item and add another
+    del document.array_test[0]
+    assert document.dumps() == "array_test = []\n"
+    document.array_test.append(2)
+    assert document.dumps() == "array_test = [2]\n"

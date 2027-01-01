@@ -86,9 +86,9 @@ class BaseTomlWrapper[TomlkitT](ABC):
         """
         Get tomlkit object, creating it if it doesn't exist.
         """
-        if not self._tomlkit_obj:
+        if self._tomlkit_obj is None:
             self._set_tomlkit_obj(self._create_tomlkit_obj())
-        assert self._tomlkit_obj
+        assert self._tomlkit_obj is not None
         return self._tomlkit_obj
 
     @abstractmethod
@@ -163,7 +163,7 @@ class BaseContainerWrapper[TomlkitT: MutableMapping[str, Any]](
         value_ = _normalize_value(value) if value is not None else None
 
         # if applicable, propagate to wrapped tomlkit object
-        if self._tomlkit_obj:
+        if self._tomlkit_obj is not None:
             self._propagate_field(self._tomlkit_obj, info.field_info, value_)
 
         return value_
@@ -281,19 +281,19 @@ class BaseArrayWrapper[TomlkitT: list, ItemT: ArrayItemType | BaseTable](
         if isinstance(index, int):
             value_ = _normalize_value(value)
             self.__list[index] = value_
-            if self._tomlkit_obj:
+            if self._tomlkit_obj is not None:
                 self._tomlkit_obj[index] = _normalize_item(value_)
         else:
             assert isinstance(index, slice)
             assert isinstance(value, Iterable)
             values_ = _normalize_values(value)
             self.__list[index] = values_
-            if self._tomlkit_obj:
+            if self._tomlkit_obj is not None:
                 self._tomlkit_obj[index] = _normalize_items(values_)
 
     def __delitem__(self, index: int | slice):
         del self.__list[index]
-        if self._tomlkit_obj:
+        if self._tomlkit_obj is not None:
             del self._tomlkit_obj[index]
 
     def __len__(self) -> int:
@@ -308,7 +308,7 @@ class BaseArrayWrapper[TomlkitT: list, ItemT: ArrayItemType | BaseTable](
     def insert(self, index: int, value: ItemT):
         value_ = _normalize_value(value)
         self.__list.insert(index, value_)
-        if self._tomlkit_obj:
+        if self._tomlkit_obj is not None:
             self._tomlkit_obj.insert(index, _normalize_item(value_))
 
     @staticmethod
