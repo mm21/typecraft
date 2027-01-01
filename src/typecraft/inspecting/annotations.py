@@ -106,6 +106,12 @@ class Annotation:
     Whether initialization has already been completed.
     """
 
+    __annotation: Any
+    """
+    Annotation as passed by the user. Keeps it alive, as the cache is keyed by its id:
+    otherwise another annotation could reuse the id and get the wrong cached instance.
+    """
+
     __cache: dict[int, Self] = {}
     """
     Cache to prevent infinite recursion with recursive type aliases.
@@ -130,6 +136,7 @@ class Annotation:
             return
 
         self.__init_done = True
+        self.__annotation = annotation
         raw, extras = split_annotated(unwrap_alias(annotation))
         raw = unwrap_alias(raw)
 
