@@ -277,7 +277,7 @@ class BaseModel:
                 )
             except SerializationError as e:
                 assert e.errors
-                errors += [e._bubble_frame(field_info.name) for e in e.errors]
+                errors += e.errors
             else:
                 mapping_name = field_info.get_name(by_alias=params_.by_alias)
                 values[mapping_name] = serialized_obj
