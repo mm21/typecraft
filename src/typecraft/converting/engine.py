@@ -343,7 +343,11 @@ class BaseConversionEngine[
                 assert not exception
                 return converted_obj
 
-            assert exception
+            # if exception is None, errors were already added to frame in
+            # __attempt_conversion()
+            if exception is None:
+                return ERROR_SENTINEL
+
             exceptions.append((target_option, exception))
 
         # no union member converted

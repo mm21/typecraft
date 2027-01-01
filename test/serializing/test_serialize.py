@@ -4,6 +4,9 @@ Test end-to-end serialization via APIs.
 
 from typing import Any, Literal
 
+from pytest import raises
+
+from typecraft.exceptions import SerializationError
 from typecraft.serializing import TypeSerializer, serialize
 
 
@@ -129,3 +132,21 @@ def test_custom():
     serializer = TypeSerializer(CustomClass, int, func=lambda obj: obj.value)
     result = serialize(obj, serializer)
     assert result == 42
+
+
+def test_nested_invalid():
+    """
+    Test collections containing an object which can't be serialized.
+    """
+
+    class NonSerializable:
+        def __repr__(self) -> str:
+            return type(self).__name__
+
+    obj = NonSerializable()
+    for collection in ((1, obj), {obj}):
+        with raises(SerializationError) as exc_info:
+            serialize(collection)
+
+        assert len(exc_info.value.errors) == 1
+        assert exc_info.value.errors[0].obj is obj

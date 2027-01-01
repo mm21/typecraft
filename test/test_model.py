@@ -602,3 +602,19 @@ def test_missing_field():
 1 validation error for NestedTest
 union: Missing field"""
     )
+
+
+def test_nested_invalid_optional():
+    """
+    Test that errors in an optional nested model are reported.
+    """
+    with raises(ValidationError) as exc_info:
+        validate({"a": "x"}, BasicTest | None, use_builtin_validators=True)
+
+    assert (
+        str(exc_info.value)
+        == """\
+1 validation error for test.test_model.BasicTest | None
+a=x: str -> int: TypeError
+  No matching converters"""
+    )
