@@ -375,8 +375,8 @@ class Annotation:
         Note: The annotation `int` represents instances of int (not callable). The
         annotation `type[int]` represents the type itself (callable).
         """
-        # only type[X] annotations represent callable types
-        if self.origin is not type:
+        # only type and type[X] annotations represent callable types
+        if type not in (self.raw, self.origin):
             return False
 
         assert not self.is_callable and other.is_callable
