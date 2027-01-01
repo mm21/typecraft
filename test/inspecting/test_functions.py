@@ -260,3 +260,53 @@ def test_static_method():
     assert len(sig.params) == 2
     assert sig.params["x"].annotation == Annotation(int)
     assert sig.params["y"].annotation == Annotation(str)
+
+
+def test_get_params():
+    """
+    Test getting parameters by name and filtering them by kind.
+    """
+
+    def func(a: int, /, b: int, *args: int, c: int, **kwargs: int):
+        pass
+
+    sig = SignatureInfo(func)
+
+    def get_names(**kinds: bool) -> list[str]:
+        return [p.parameter.name for p in sig.get_params(**kinds)]
+
+    assert sig.get_param("b") is sig.params["b"]
+    assert sig.get_param("d") is None
+
+    assert get_names() == ["a", "b", "args", "c", "kwargs"]
+    assert get_names(positional=True) == ["a", "b"]
+    assert get_names(keyword=True) == ["b", "c"]
+    assert get_names(positional_only=True) == ["a"]
+    assert get_names(positional_or_keyword=True) == ["b"]
+    assert get_names(keyword_only=True) == ["c"]
+    assert get_names(var_positional=True) == ["args"]
+    assert get_names(var_keyword=True) == ["kwargs"]
+
+
+def test_get_params_unannotated():
+    """
+    Test that parameters without an annotation don't match an annotation filter.
+    """
+
+    def func(a, b: int):
+        pass
+
+    params = SignatureInfo(func).get_params(annotation=int)
+    assert [p.parameter.name for p in params] == ["b"]
+
+
+def test_repr():
+    """
+    Test string representation.
+    """
+
+    def func(a: int) -> str:
+        return str(a)
+
+    sig = SignatureInfo(func)
+    assert repr(sig) == f"func({sig.params}) -> {Annotation(str)}"

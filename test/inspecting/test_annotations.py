@@ -5,7 +5,7 @@ Tests for `Annotation` class.
 from collections.abc import Callable
 from typing import Any, Literal, Sequence, TypeAliasType, Union
 
-from typecraft.inspecting.annotations import Annotation
+from typecraft.inspecting.annotations import ANY, Annotation
 
 type ListAlias = list[int]
 type RecursiveAlias = list[RecursiveAlias] | int
@@ -269,6 +269,9 @@ def test_eq():
     assert Annotation(list[Any]) == Annotation(list[Any])
     assert Annotation(list) == Annotation(list[Any])
     assert Annotation(list[Any]) == Annotation(list)
+    assert Annotation(int) != int
+    assert Annotation(int).equals(ANY, match_any=True)
+    assert not Annotation(int).equals(ANY)
     assert Annotation(list) != Annotation(list[int])
     assert Annotation(list[int]) != Annotation(list)
     assert Annotation(list[int]) != Annotation(list[Any])
@@ -579,3 +582,21 @@ def test_cache_temporary_alias():
     for _ in range(100):
         for type_ in (int, str, float):
             assert Annotation(create_alias(type_)).raw is type_
+
+
+def test_fixed_length_tuple_check_instance():
+    """
+    Test checking tuple with a different length than the annotation.
+    """
+    assert Annotation(tuple[int, str]).check_instance((1, "a"))
+    assert not Annotation(tuple[int, str]).check_instance((1,))
+    assert not Annotation(tuple[int, str]).check_instance((1, "a", "b"))
+
+
+def test_bare_type_is_narrower():
+    """
+    Test comparing `type` without an argument to a callable.
+    """
+    assert Annotation(type).is_narrower(Callable[..., object])
+    assert Annotation(type[int]).is_narrower(Callable[..., object])
+    assert not Annotation(type).is_narrower(Callable[..., int])

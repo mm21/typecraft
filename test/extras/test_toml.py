@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import tomlkit
 from tomlkit.items import Array, InlineTable, Integer, String
 
@@ -189,3 +191,53 @@ def test_empty_array():
     assert document.dumps() == "array_test = []\n"
     document.array_test.append(2)
     assert document.dumps() == "array_test = [2]\n"
+
+
+class AoTDocumentTest(BaseDocument):
+    table_array_test: AoTWrapper[TableTest]
+
+
+def test_load_dump(tmp_path: Path):
+    """
+    Test loading from and dumping to a file.
+    """
+    path = tmp_path / "test.toml"
+    path.write_text("array_test = [1, 2]  # comment\n")
+
+    document = ArrayDocumentTest.load(path)
+    assert document.array_test == [1, 2]
+    document.array_test[1] = 3
+    document.dump(path)
+    assert path.read_text() == "array_test = [1, 3]  # comment\n"
+
+
+def test_array_slice():
+    """
+    Test assigning and deleting slices.
+    """
+    array = ArrayWrapper([1, 2, 3])
+    array[:2] = [4]
+    assert array == [4, 3]
+    assert array.tomlkit_obj == [4, 3]
+    assert repr(array) == "ArrayWrapper([4, 3])"
+
+    del array[:1]
+    assert array == [3]
+    assert array.tomlkit_obj == [3]
+
+
+def test_table_array():
+    """
+    Test newly created array of tables, including assigning a slice.
+    """
+    tables = [TableTest(table_string_test=tomlkit.string(s)) for s in "abc"]
+    document = AoTDocumentTest(table_array_test=AoTWrapper(tables[:2]))
+
+    def load_dumped() -> list[str]:
+        loaded = AoTDocumentTest.loads(document.dumps())
+        return [t.table_string_test for t in loaded.table_array_test]
+
+    assert load_dumped() == ["a", "b"]
+
+    document.table_array_test[1:] = [tables[2]]
+    assert load_dumped() == ["a", "c"]

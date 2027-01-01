@@ -10,10 +10,11 @@ from typecraft.converting.serializer import (
     SerializationParams,
     TypeSerializer,
 )
-from typecraft.exceptions import ValidationError
+from typecraft.exceptions import SerializationError, ValidationError
 from typecraft.model.base import BaseModel, ModelConfig
 from typecraft.model.fields import Field
 from typecraft.model.methods import (
+    FieldValidatorInfo,
     ValidationInfo,
     field_serializer,
     field_validator,
@@ -618,3 +619,113 @@ def test_nested_invalid_optional():
 a=x: str -> int: TypeError
   No matching converters"""
     )
+
+
+def test_serialize_invalid():
+    """
+    Test that serialization errors of all fields, including nested ones, are aggregated.
+    """
+
+    class NonSerializable:
+        pass
+
+    class Inner(BaseModel):
+        a: NonSerializable
+
+    class Outer(BaseModel):
+        b: NonSerializable
+        c: Inner
+
+    obj = NonSerializable()
+    with raises(SerializationError) as exc_info:
+        Outer(b=obj, c=Inner(a=obj)).model_serialize()
+
+    assert [e.path for e in exc_info.value.errors] == ["b", "c.a"]
+
+
+def test_type_serializers_field_names():
+    """
+    Test type-based serializers which only apply to specific fields.
+    """
+
+    class FieldNamesTest(BaseModel):
+        a: complex
+        b: complex
+
+        @type_serializers("a")
+        @classmethod
+        def a_serializers(cls) -> tuple[TypeSerializer, ...]:
+            return (TypeSerializer(complex, str, func=lambda obj: str(obj)),)
+
+        @type_serializers("b")
+        @classmethod
+        def b_serializers(cls) -> tuple[TypeSerializer, ...]:
+            return (TypeSerializer(complex, float, func=lambda obj: abs(obj)),)
+
+    assert FieldNamesTest(a=1j, b=2j).model_serialize() == {"a": "1j", "b": 2.0}
+
+
+def test_invalid_field_validator():
+    """
+    Test field validator with an unexpected number of arguments.
+    """
+    with raises(TypeError, match="unexpected number of args, must be 2 or 3: got 1"):
+
+        class _(BaseModel):
+            a: int
+
+            @field_validator("a")  # type: ignore
+            def validate_a(self) -> object:
+                return None
+
+
+def test_missing_annotation():
+    """
+    Test field with an empty annotation.
+    """
+
+    class EmptyAnnotationTest(BaseModel):
+        a: ""  # type: ignore # noqa: F722
+
+    with raises(TypeError, match="Field 'a' does not have an annotation"):
+        EmptyAnnotationTest.model_build()
+
+
+def test_converter_info_repr():
+    """
+    Test string representation of info for a decorated method.
+    """
+
+    def func(self: BaseModel, obj: object) -> object:
+        return obj
+
+    info = FieldValidatorInfo(func, ("a",), "after")
+    assert repr(info) == f"FieldValidatorInfo(func={func}, field_names=('a',))"
+
+
+def test_serialize_nested():
+    """
+    Test that aliases and field serializers of nested models are used.
+    """
+
+    class Inner(BaseModel):
+        a: int = Field(alias="a-alias")
+
+        @field_serializer("a")
+        def serialize_a(self, obj: int) -> str:
+            return str(obj)
+
+    class Outer(BaseModel):
+        inner: Inner
+        inners: list[Inner]
+
+    inner = Inner(a=1)
+    outer = Outer(inner=inner, inners=[inner])
+
+    assert serialize(inner) == {"a": "1"}
+    assert serialize(inner, by_alias=True) == {"a-alias": "1"}
+    assert serialize(outer) == {"inner": {"a": "1"}, "inners": [{"a": "1"}]}
+    assert outer.model_serialize(params=SerializationParams(by_alias=True)) == {
+        "inner": {"a-alias": "1"},
+        "inners": [{"a-alias": "1"}],
+    }
