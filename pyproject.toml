@@ -28,6 +28,7 @@ version = "0.4.2"
 toml = ["tomlkit>=0.13.3,<0.16"]
 
 [project.urls]
+Documentation = "https://mm21.github.io/typecraft/"  # pyprojkit-managed
 homepage = "https://github.com/mm21/typecraft"
 
 [dependency-groups]
