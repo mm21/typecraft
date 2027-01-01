@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import MISSING, dataclass
 from types import MappingProxyType
 from typing import (
     Any,
-    Callable,
     Literal,
     Self,
     cast,
@@ -148,7 +147,7 @@ class BaseModel:
 
         # swap out newly created init for wrapper
         cls.__dataclass_init = cls.__init__
-        setattr(cls, "__init__", cls.__init_wrapper)
+        setattr(cls, "__init__", cls.__init_wrapper)  # noqa: B010
 
     def __setattr__(self, name: str, value: Any):
         field_info = self.__fields.get(name)

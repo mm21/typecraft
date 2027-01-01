@@ -6,13 +6,11 @@ from __future__ import annotations
 
 import datetime
 from abc import ABC, abstractmethod
+from collections.abc import Iterable, MutableMapping, MutableSequence
 from functools import cached_property
 from pathlib import Path
 from typing import (
     Any,
-    Iterable,
-    MutableMapping,
-    MutableSequence,
     Self,
     cast,
     overload,
@@ -53,9 +51,13 @@ __all__ = [
     "AoTWrapper",
 ]
 
-type BuiltinType = str | int | float | bool | datetime.date | datetime.time | datetime.datetime
+type BuiltinType = (
+    str | int | float | bool | datetime.date | datetime.time | datetime.datetime
+)
 
-type TomlkitArrayItemType = String | Integer | Float | Bool | Date | Time | DateTime | InlineTable | Array
+type TomlkitArrayItemType = (
+    String | Integer | Float | Bool | Date | Time | DateTime | InlineTable | Array
+)
 
 type ArrayItemType = BuiltinType | TomlkitArrayItemType | BaseInlineTable | ArrayWrapper
 """

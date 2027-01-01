@@ -4,11 +4,11 @@ Basic definitions for type-based converting.
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from dataclasses import Field
 from typing import (
     Any,
     ClassVar,
-    Generator,
     Literal,
     Protocol,
     runtime_checkable,

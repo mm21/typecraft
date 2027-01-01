@@ -4,8 +4,9 @@ Mechanism to register validator/serializer methods.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable, Self, cast, overload
+from typing import TYPE_CHECKING, Any, Self, cast, overload
 
 from ..converting.converter.base import BaseConversionFrame
 from ..converting.converter.type import BaseTypeConverter
@@ -41,9 +42,9 @@ FIELD_VALIDATOR_ATTR = "__typecraft_field_validator__"
 FIELD_SERIALIZER_ATTR = "__typecraft_field_serializer__"
 
 
-type TypeConvertersFuncType[
-    ModelT: BaseModel, ConverterT: BaseTypeConverter
-] = Callable[[type[ModelT]], tuple[ConverterT, ...]]
+type TypeConvertersFuncType[ModelT: BaseModel, ConverterT: BaseTypeConverter] = (
+    Callable[[type[ModelT]], tuple[ConverterT, ...]]
+)
 """
 Annotates a type-based converter (validator/serializer) registration method, which takes
 no arguments and returns a tuple of validators/serializers.
@@ -93,9 +94,9 @@ Annotates a field converter (validator/serializer) method which has not been bou
 object: an instance method or classmethod, optionally taking conversion info.
 """
 
-type BoundFieldConverterFuncType[ConversionInfoT: BaseConversionInfo] = Callable[
-    [Any], Any
-] | Callable[[Any, ConversionInfoT], Any]
+type BoundFieldConverterFuncType[ConversionInfoT: BaseConversionInfo] = (
+    Callable[[Any], Any] | Callable[[Any, ConversionInfoT], Any]
+)
 """
 Annotates a field converter (validator/serializer) method which has been bound to an
 object.
@@ -153,7 +154,6 @@ class SerializationInfo(BaseConversionInfo[SerializationFrame]):
 
 
 class BaseFieldRegistrationInfo[UnboundFuncT: Callable, BoundFuncT: Callable]:
-
     attr_name: str
     """
     Name of the attribute used to access this info, set on subclass.
@@ -221,9 +221,10 @@ class BaseFieldRegistrationInfo[UnboundFuncT: Callable, BoundFuncT: Callable]:
 
 
 class BaseTypeConvertersInfo[
-    UnboundFuncT: Callable, BoundFuncT: Callable, ConverterT: BaseTypeConverter
+    UnboundFuncT: Callable,
+    BoundFuncT: Callable,
+    ConverterT: BaseTypeConverter,
 ](BaseFieldRegistrationInfo[UnboundFuncT, BoundFuncT]):
-
     @classmethod
     def aggregate_converters(
         cls, model_cls: type[BaseModel], infos: tuple[Self, ...]
@@ -293,9 +294,7 @@ class BaseFieldConverterInfo[UnboundFuncT: Callable, BoundFuncT: Callable](
         args = self.sig.get_params(positional=True)
         if not len(args) in {2, 3}:
             raise TypeError(
-                "Function {} has unexpected number of args, must be 2 or 3: got {}".format(
-                    self.func, len(args)
-                )
+                f"Function {self.func} has unexpected number of args, must be 2 or 3: got {len(args)}"
             )
         self.accepts_info = len(args) == 3
 
@@ -345,7 +344,6 @@ class RegistrationInfo:
 
         # traverse class hierarchy in reverse MRO order
         for check_cls in reversed(model_cls.mro()):
-
             # skip non-model classes
             if not issubclass(check_cls, BaseModel):
                 continue

@@ -1,12 +1,7 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping
-from typing import (
-    Generator,
-    Iterable,
-    Sized,
-)
+from collections.abc import Generator, Iterable, Mapping, Sized
 
 from ..inspecting.annotations import ANY, Annotation, extract_tuple_args
 from ..inspecting.generics import extract_args
@@ -49,7 +44,7 @@ def convert_to_list(
         # conversions failed; errors already added to frame
         return ERROR_SENTINEL
     elif isinstance(obj, target_type) and all(
-        o is n for o, n in zip(sized_obj, converted_objs)
+        o is n for o, n in zip(sized_obj, converted_objs, strict=False)
     ):
         # have correct type and no conversions were done: return the original object
         return obj
@@ -80,13 +75,13 @@ def convert_to_tuple(
     if (
         len(frame.target_annotation.arg_annotations)
         and frame.target_annotation.arg_annotations[-1].raw is not ...
+        and isinstance(obj, (set, frozenset))
     ):
-        if isinstance(obj, (set, frozenset)):
-            exception = ValueError(
-                f"Can't convert from set to fixed-length tuple as items would be in random order: {obj}"
-            )
-            frame.append_error(obj, exception)
-            return ()
+        exception = ValueError(
+            f"Can't convert from set to fixed-length tuple as items would be in random order: {obj}"
+        )
+        frame.append_error(obj, exception)
+        return ()
 
     sized_obj = obj if isinstance(obj, Sized) else list(obj)
 
@@ -96,12 +91,7 @@ def convert_to_tuple(
 
     if isinstance(target_item_anns, tuple) and len(target_item_anns) != len(sized_obj):
         exception = ValueError(
-            "Tuple length mismatch: expected {} from target annotation {}, got {}: {}".format(
-                len(target_item_anns),
-                frame.target_annotation,
-                len(sized_obj),
-                sized_obj,
-            )
+            f"Tuple length mismatch: expected {len(target_item_anns)} from target annotation {frame.target_annotation}, got {len(sized_obj)}: {sized_obj}"
         )
         frame.append_error(obj, exception)
         return ()
@@ -122,14 +112,14 @@ def convert_to_tuple(
                 else target_item_anns
             ),
         )
-        for i, o, in enumerate(sized_obj)
+        for i, o in enumerate(sized_obj)
     )
 
     if any(o is ERROR_SENTINEL for o in converted_objs):
         # conversions failed; errors already added to frame
         return ERROR_SENTINEL
     elif isinstance(obj, target_type) and all(
-        o is v for o, v in zip(sized_obj, converted_objs)
+        o is v for o, v in zip(sized_obj, converted_objs, strict=False)
     ):
         # have correct type and no conversions were done: return the original object
         return obj
@@ -238,7 +228,7 @@ def convert_to_dict(
         return ERROR_SENTINEL
     elif isinstance(obj, target_type) and all(
         k_obj is k_conv and obj[k_obj] is converted_objs[k_conv]
-        for k_obj, k_conv in zip(obj, converted_objs)
+        for k_obj, k_conv in zip(obj, converted_objs, strict=False)
     ):
         # have correct type and no conversions were done; return the original object
         return obj
@@ -286,9 +276,7 @@ def _extract_value_item_anns(
         source_args = extract_tuple_args(ann)
         if isinstance(source_args, tuple) and len(obj) != len(source_args):
             raise ValueError(
-                "Tuple length mismatch: expected {} from annotation {}, got {}: {}".format(
-                    len(source_args), ann, len(obj), obj
-                )
+                f"Tuple length mismatch: expected {len(source_args)} from annotation {ann}, got {len(obj)}: {obj}"
             )
         return source_args
     else:

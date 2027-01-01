@@ -162,16 +162,19 @@ class Annotation:
         self.concrete_type = get_concrete_type(raw)
 
         # validate tuple if applicable
-        if issubclass(self.concrete_type, tuple) and len(self.arg_annotations):
-            if self.arg_annotations[-1].raw is ...:
-                if len(self.arg_annotations) != 2 or self.arg_annotations[0].raw is ...:
-                    raise ValueError(f"Invalid variadic tuple: {annotation}")
+        if (
+            issubclass(self.concrete_type, tuple)
+            and len(self.arg_annotations)
+            and self.arg_annotations[-1].raw is ...
+            and (len(self.arg_annotations) != 2 or self.arg_annotations[0].raw is ...)
+        ):
+            raise ValueError(f"Invalid variadic tuple: {annotation}")
 
     def __repr__(self) -> str:
         raw = f"{self.raw}"
         extras = f"extras={self.extras}"
         concrete_type = f"concrete_type={self.concrete_type}"
-        return f"Annotation({", ".join((raw, extras, concrete_type))})"
+        return f"Annotation({', '.join((raw, extras, concrete_type))})"
 
     def __eq__(self, other: Any, /) -> bool:
         if not isinstance(other, Annotation):
@@ -262,7 +265,7 @@ class Annotation:
             my_args += (ANY,) * (len(other_args) - len(my_args))
 
         # recurse into args
-        for my_arg, other_arg in zip(my_args, other_args):
+        for my_arg, other_arg in zip(my_args, other_args, strict=False):
             if not my_arg.is_narrower(other_arg):
                 return False
 
@@ -324,7 +327,7 @@ class Annotation:
 
         return all(
             my_arg.equals(other_arg, match_any=match_any)
-            for my_arg, other_arg in zip(my_args, other_args)
+            for my_arg, other_arg in zip(my_args, other_args, strict=False)
         )
 
     @classmethod
@@ -356,7 +359,7 @@ class Annotation:
 
         # check parameters (contravariant - reversed)
         for my_param, other_param in zip(
-            self.param_annotations, other.param_annotations
+            self.param_annotations, other.param_annotations, strict=False
         ):
             if not other_param.is_narrower(my_param):
                 return False
@@ -450,7 +453,7 @@ class Annotation:
             # fixed-length tuple
             if len(args) != len(obj):
                 return False
-            return all(a.check_instance(o) for a, o in zip(args, obj))
+            return all(a.check_instance(o) for a, o in zip(args, obj, strict=False))
         else:
             # variadic tuple
             if args == ANY:
@@ -599,9 +602,9 @@ def get_concrete_type(annotation: Any, /) -> type:
     singleton_map = {None: NoneType, Ellipsis: EllipsisType, Union: UnionType}
     concrete_type = singleton_map.get(concrete_type, concrete_type)
 
-    assert isinstance(
-        concrete_type, type
-    ), f"Not a type: '{concrete_type}' (from annotation '{annotation}' normalized to '{annotation_}')"
+    assert isinstance(concrete_type, type), (
+        f"Not a type: '{concrete_type}' (from annotation '{annotation}' normalized to '{annotation_}')"
+    )
 
     return concrete_type
 

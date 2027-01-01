@@ -2,8 +2,9 @@
 Test end-to-end validation via APIs.
 """
 
+from collections.abc import Generator
 from types import NoneType
-from typing import Annotated, Any, Generator, Literal
+from typing import Annotated, Any, Literal
 
 from pytest import raises
 
@@ -223,8 +224,7 @@ def test_conversion():
 
     # generator -> list[int]
     def gen() -> Generator[int, None, None]:
-        for i in range(3):
-            yield i
+        yield from range(3)
 
     obj = gen()
     result = validate(obj, list[int], LIST_VALIDATOR)

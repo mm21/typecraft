@@ -4,6 +4,7 @@ Utilities to inspect functions.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -71,11 +72,9 @@ class SignatureInfo:
         type_hints: dict[str, Any] | None = None
 
         # get type hints to handle stringized annotations from __future__ import
-        try:
+        # - may be unavailable due to possible import under TYPE_CHECKING, etc
+        with contextlib.suppress(NameError, AttributeError):
             type_hints = get_type_hints(func)
-        except (NameError, AttributeError):
-            # could not get type info; possible import under TYPE_CHECKING, etc
-            pass
 
         # set return annotation
         self.return_annotation = (

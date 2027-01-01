@@ -88,7 +88,7 @@ def test_forward_reference_error():
     Test that unresolvable forward references result in `annotation` being `None`.
     """
 
-    def func(x: "NonexistentType") -> int:  # type: ignore
+    def func(x: "NonexistentType") -> int:  # type: ignore # noqa: F821
         return 1
 
     sig = SignatureInfo(func)
