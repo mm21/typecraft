@@ -21,6 +21,7 @@ from ..converting.serializer import (
     JSON_SERIALIZABLE_ANNOTATION,
     JsonSerializableType,
     SerializationFrame,
+    TypeSerializer,
 )
 from ..exceptions import (
     BaseConversionError,
@@ -538,6 +539,12 @@ class ModelConverter(BaseSymmetricTypeConverter[Mapping[str, Any], BaseModel]):
     @classmethod
     def serialize(cls, obj: BaseModel, frame: SerializationFrame) -> dict[str, Any]:
         return obj.model_serialize(params=frame.params, context=frame.context)
+
+    @classmethod
+    def as_serializer(cls) -> TypeSerializer[Any, Any]:
+        # specify dict as target: Mapping would be wider than the JSON-serializable
+        # types requested during serialization, so would never match
+        return TypeSerializer(BaseModel, dict[str, Any], func=cls.serialize)
 
 
 def _get_fields(class_or_instance: Any) -> tuple[dataclasses.Field, ...]:
