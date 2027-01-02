@@ -163,10 +163,17 @@ class BaseConversionEngine[
         # run plain "before" converters
         for pc in (pc for pc in plain_converters if pc.mode == "before"):
             try:
-                obj = pc._invoke(obj, frame)
+                new_obj = pc._invoke(obj, frame)
             except Exception as e:
                 frame.append_error(obj, e)
                 return ERROR_SENTINEL
+
+            # validate based on the new object's type
+            # - not applicable to serialization: source annotation describes the object
+            # after plain "before" serializers
+            if self._is_validating and new_obj is not obj:
+                frame = frame._copy(source_annotation=Annotation(type(new_obj)))
+            obj = new_obj
 
         # type-based dispatch
         result = self._process_inner(obj, frame)
