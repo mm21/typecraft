@@ -219,7 +219,6 @@ def test_subclass():
     """
 
     class MyValidator(BaseGenericTypeValidator[str, int]):
-
         def can_convert(
             self, obj: str, source_annotation: Annotation, target_annotation: Annotation
         ) -> bool:

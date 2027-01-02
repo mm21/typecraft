@@ -106,7 +106,7 @@ def test_document():
     assert len(document.table_array_test) == 2
     for i, table in enumerate(document.table_array_test):
         assert isinstance(table, TableTest)
-        assert table.table_string_test == f"table array test string {i+1}"
+        assert table.table_string_test == f"table array test string {i + 1}"
 
     # modify and read back
 
@@ -144,5 +144,10 @@ def test_document():
     )
     assert document.table_test.table_string_test == "table test string 2"
     assert isinstance(document.table_test.table_string_test, String)
-    assert document.tomlkit_obj["table-test"]["table_string_test"] == "table test string 2"  # type: ignore
-    assert document.table_test.table_string_test is document.tomlkit_obj["table-test"]["table_string_test"]  # type: ignore
+    assert (
+        document.tomlkit_obj["table-test"]["table_string_test"] == "table test string 2"
+    )
+    assert (
+        document.table_test.table_string_test
+        is document.tomlkit_obj["table-test"]["table_string_test"]
+    )

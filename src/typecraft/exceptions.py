@@ -5,8 +5,9 @@ Exception classes.
 from __future__ import annotations
 
 import traceback
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generator
+from typing import TYPE_CHECKING
 
 from .inspecting.annotations import Annotation
 
@@ -79,13 +80,7 @@ class ConversionErrorDetail:
             return
 
         # summary of conversion and exception name
-        yield "{}={}: {} -> {}: {}".format(
-            self.path,
-            self.obj,
-            self.frame.source_annotation.name,
-            self.frame.target_annotation.name,
-            type(self.exc).__name__,
-        )
+        yield f"{self.path}={self.obj}: {self.frame.source_annotation.name} -> {self.frame.target_annotation.name}: {type(self.exc).__name__}"
         # details from the exception string
         yield from (f"  {m}" for m in str(self.exc).splitlines())
         # traceback for debugging in the case of assertion
@@ -126,9 +121,7 @@ class BaseConversionError(Exception):
         """
         plural = "s" if len(self.errors) > 1 else ""
         lines = [
-            "{} {} error{} for {}".format(
-                len(self.errors), self._action, plural, self.ref_annotation.name
-            ),
+            f"{len(self.errors)} {self._action} error{plural} for {self.ref_annotation.name}",
         ]
 
         for error in self.errors:

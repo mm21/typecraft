@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import MISSING, dataclass
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     get_type_hints,
     overload,
 )

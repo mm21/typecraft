@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from typing import Any, Iterable, Self, TypeVar, cast, overload
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any, Self, TypeVar, cast, overload
 
 from ..inspecting.annotations import Annotation
 from ..inspecting.generics import extract_arg_map
@@ -63,7 +63,7 @@ class FuncConverterMixin[SourceT, TargetT, FrameT: BaseConversionFrame](
         # fallback to direct object construction)
         if not func and self.__target_annotation.is_union:
             raise TypeError(
-                f"Cannot use direct object construction when target annotation is a union"
+                "Cannot use direct object construction when target annotation is a union"
             )
 
         super().__init__(match_spec=match_spec)

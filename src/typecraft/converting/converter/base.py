@@ -14,9 +14,9 @@ if TYPE_CHECKING:
     from ..engine import BaseConversionEngine
 
 
-type FuncConverterType[SourceT, TargetT, FrameT: BaseConversionFrame] = Callable[
-    [SourceT], TargetT
-] | Callable[[SourceT, FrameT], TargetT]
+type FuncConverterType[SourceT, TargetT, FrameT: BaseConversionFrame] = (
+    Callable[[SourceT], TargetT] | Callable[[SourceT, FrameT], TargetT]
+)
 """
 Function which converts an object.
 
@@ -68,9 +68,9 @@ class FuncConverterWrapper[SourceT, TargetT, FrameT: BaseConversionFrame]:
         args = sig_info.get_params(positional=True)
 
         # get object parameter
-        assert len(
-            args
-        ), f"Function {func} does not take any positional params, must take obj as positional"
+        assert len(args), (
+            f"Function {func} does not take any positional params, must take obj as positional"
+        )
         obj_param = args[0]
 
         if len(args) > 1:
@@ -99,7 +99,6 @@ class FuncConverterWrapper[SourceT, TargetT, FrameT: BaseConversionFrame]:
 
 
 class BaseConversionFrame[ParamsT: BaseConversionParams]:
-
     source_annotation: Annotation
     """
     Source type we're converting from.
@@ -176,12 +175,7 @@ class BaseConversionFrame[ParamsT: BaseConversionParams]:
         self.__errors = errors if errors is not None else []
 
     def __repr__(self) -> str:
-        return "{}(source={}, target={}, path={})".format(
-            type(self).__name__,
-            self.source_annotation,
-            self.target_annotation,
-            self.path,
-        )
+        return f"{type(self).__name__}(source={self.source_annotation}, target={self.target_annotation}, path={self.path})"
 
     @property
     def path(self) -> tuple[str | int, ...]:

@@ -191,12 +191,14 @@ def _find_args(
     # handle typing generic aliases like typing.Sequence by getting their origin
     base_cls_origin = get_origin(base_cls) or base_cls
 
-    if isinstance(check_origin, type) and isinstance(base_cls_origin, type):
-        # check if base_cls is in the MRO - if not, we might need ABC fallback
-        if base_cls_origin not in check_origin.__mro__ and robust_issubclass(
-            check_origin, base_cls_origin
-        ):
-            needs_abc_fallback = True
+    # check if base_cls is in the MRO - if not, we might need ABC fallback
+    if (
+        isinstance(check_origin, type)
+        and isinstance(base_cls_origin, type)
+        and base_cls_origin not in check_origin.__mro__
+        and robust_issubclass(check_origin, base_cls_origin)
+    ):
+        needs_abc_fallback = True
 
     # build type_var_map for this level first
     if origin and isinstance(origin, type):
@@ -273,11 +275,11 @@ def _build_args_list(
 
     if type_params:
         # has named type parameters
-        assert len(type_params) == len(
-            args
-        ), f"Type parameters mismatched with args: parameters={type_params}, args={args}"
+        assert len(type_params) == len(args), (
+            f"Type parameters mismatched with args: parameters={type_params}, args={args}"
+        )
 
-        for type_param, arg in zip(type_params, args):
+        for type_param, arg in zip(type_params, args, strict=False):
             resolved = _resolve_typevar(arg, tv_map)
             args_list.append((type_param.__name__, resolved))
     else:
@@ -310,7 +312,7 @@ def _update_typevar_map(
 
     new_tv_map = tv_map.copy()
 
-    for type_param, arg in zip(type_params, args):
+    for type_param, arg in zip(type_params, args, strict=False):
         if isinstance(type_param, TypeVar):
             if isinstance(arg, TypeVar):
                 # chain TypeVar substitutions

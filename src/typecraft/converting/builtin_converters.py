@@ -4,13 +4,12 @@ Library of builtin converters.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import fields
 from datetime import date, datetime, time
 from functools import cache
 from typing import (
     Any,
-    Iterable,
     Protocol,
     TypeVar,
     cast,

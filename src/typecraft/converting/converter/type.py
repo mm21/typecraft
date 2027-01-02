@@ -163,13 +163,7 @@ class BaseTypeConverter[SourceT, TargetT, FrameT: BaseConversionFrame](
 
     def __repr__(self) -> str:
         prefixes = ["!", ""]
-        params = "{}[{}narrowable] -> {}[{}narrowable][{}widenable]".format(
-            self._source_annotation.name,
-            prefixes[self.match_spec.narrowable_source],
-            self._target_annotation.name,
-            prefixes[self.match_spec.narrowable_target],
-            prefixes[self.match_spec.widenable_target],
-        )
+        params = f"{self._source_annotation.name}[{prefixes[self.match_spec.narrowable_source]}narrowable] -> {self._target_annotation.name}[{prefixes[self.match_spec.narrowable_target]}narrowable][{prefixes[self.match_spec.widenable_target]}widenable]"
         return f"{type(self).__name__}({params})"
 
     @property
@@ -247,11 +241,9 @@ class BaseTypeConverter[SourceT, TargetT, FrameT: BaseConversionFrame](
         if not self._source_annotation.check_instance(obj):
             return False
         # check if converter can convert this specific object
-        if not self.can_convert(
+        return self.can_convert(
             cast(SourceT, obj), source_annotation, target_annotation
-        ):
-            return False
-        return True
+        )
 
     def __check_match(
         self,

@@ -259,7 +259,8 @@ def test_invalid():
 
     test_serialized = {"person": {"name": "Alice", "age": "30"}, "location": 123}
     test_validated = NestedDataclass(
-        person=SimpleDataclass(name="Alice", age=NonSerializable()), location="NYC"  # type: ignore
+        person=SimpleDataclass(name="Alice", age=NonSerializable()),  # type: ignore
+        location="NYC",
     )
 
     with raises(ValidationError) as exc_info:

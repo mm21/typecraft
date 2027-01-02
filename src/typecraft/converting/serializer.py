@@ -32,9 +32,15 @@ __all__ = [
     "PlainSerializer",
 ]
 
-type JsonSerializableType = str | int | float | bool | None | list[
-    JsonSerializableType
-] | dict[str | int | float | bool, JsonSerializableType]
+type JsonSerializableType = (
+    str
+    | int
+    | float
+    | bool
+    | None
+    | list[JsonSerializableType]
+    | dict[str | int | float | bool, JsonSerializableType]
+)
 """
 Native types which can be represented in JSON format.
 """

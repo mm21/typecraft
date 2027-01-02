@@ -3,7 +3,7 @@ Tests for `Annotation` class.
 """
 
 from collections.abc import Callable
-from typing import Any, Literal, Sequence, Union
+from typing import Any, Literal, Sequence, TypeAliasType, Union
 
 from typecraft.inspecting.annotations import Annotation
 
@@ -562,3 +562,17 @@ def test_callable_check_instance():
     assert a.check_instance(int)
     assert a.check_instance(str)
     assert a.check_instance(list)
+
+
+def test_cache_temporary_alias():
+    """
+    Test that temporary annotations don't get cached info of a previous annotation which
+    had the same id.
+    """
+
+    def create_alias(type_: type) -> Any:
+        return TypeAliasType("Alias", type_)  # type: ignore
+
+    for _ in range(100):
+        for type_ in (int, str, float):
+            assert Annotation(create_alias(type_)).raw is type_

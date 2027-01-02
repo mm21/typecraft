@@ -5,41 +5,46 @@
 
 # TypeCraft
 
+<!-- pyprojkit-description-start -->
 Annotation-native toolkit for type inspection, validation, and data modeling
+<!-- pyprojkit-description-end -->
 
+<!-- pyprojkit-badges-start -->
 [![Python versions](https://img.shields.io/pypi/pyversions/typecraft.svg)](https://pypi.org/project/typecraft)
 [![PyPI](https://img.shields.io/pypi/v/typecraft?color=%2334D058&label=pypi%20package)](https://pypi.org/project/typecraft)
-[![Tests](./badges/tests.svg?dummy=8484744)]()
 [![Coverage](./badges/cov.svg?dummy=8484744)]()
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Preflight](https://github.com/mm21/typecraft/actions/workflows/pyprojkit-preflight.yml/badge.svg?branch=main)](https://github.com/mm21/typecraft/actions/workflows/pyprojkit-preflight.yml)
+[![Release](https://github.com/mm21/typecraft/actions/workflows/pyprojkit-release.yml/badge.svg)](https://github.com/mm21/typecraft/actions/workflows/pyprojkit-release.yml) <!-- pyprojkit-badges-end -->
 
-- [TypeCraft](#typecraft)
-  - [Motivation](#motivation)
-  - [Getting started](#getting-started)
-  - [Inspecting annotations](#inspecting-annotations)
-    - [The `Annotation` container](#the-annotation-container)
-    - [Instance and subtype checks](#instance-and-subtype-checks)
-    - [Working with `Annotated[]` metadata](#working-with-annotated-metadata)
-  - [Validation and serialization](#validation-and-serialization)
-    - [`validate()`](#validate)
-    - [`serialize()`](#serialize)
-    - [Custom type-based converters](#custom-type-based-converters)
-    - [Plain and predicate validators](#plain-and-predicate-validators)
-    - [Validator library](#validator-library)
-    - [Symmetric converters](#symmetric-converters)
-    - [`Adapter`: bidirectional convenience](#adapter-bidirectional-convenience)
-  - [Models](#models)
-    - [Defining a model](#defining-a-model)
-    - [Loading and dumping](#loading-and-dumping)
-    - [Field validators and serializers](#field-validators-and-serializers)
-    - [Type-based validators and serializers](#type-based-validators-and-serializers)
-    - [Aliases](#aliases)
-    - [Validate on assignment](#validate-on-assignment)
-    - [Forbidding extra fields](#forbidding-extra-fields)
-  - [TOML extra](#toml-extra)
-    - [Documents and tables](#documents-and-tables)
-    - [Arrays](#arrays)
-    - [Round-tripping](#round-tripping)
+<!-- pyprojkit-toc-start -->
+- [Motivation](#motivation)
+- [Getting started](#getting-started)
+- [Inspecting annotations](#inspecting-annotations)
+  - [The `Annotation` container](#the-annotation-container)
+  - [Instance and subtype checks](#instance-and-subtype-checks)
+  - [Working with `Annotated[]` metadata](#working-with-annotated-metadata)
+- [Validation and serialization](#validation-and-serialization)
+  - [`validate()`](#validate)
+  - [`serialize()`](#serialize)
+  - [Custom type-based converters](#custom-type-based-converters)
+  - [Plain and predicate validators](#plain-and-predicate-validators)
+  - [Validator library](#validator-library)
+  - [Symmetric converters](#symmetric-converters)
+  - [`Adapter`: bidirectional convenience](#adapter-bidirectional-convenience)
+- [Models](#models)
+  - [Defining a model](#defining-a-model)
+  - [Loading and dumping](#loading-and-dumping)
+  - [Field validators and serializers](#field-validators-and-serializers)
+  - [Type-based validators and serializers](#type-based-validators-and-serializers)
+  - [Aliases](#aliases)
+  - [Validate on assignment](#validate-on-assignment)
+  - [Forbidding extra fields](#forbidding-extra-fields)
+- [TOML extra](#toml-extra)
+  - [Documents and tables](#documents-and-tables)
+  - [Arrays](#arrays)
+  - [Round-tripping](#round-tripping)
+<!-- pyprojkit-toc-end -->
 
 ## Motivation
 
@@ -87,40 +92,48 @@ The `Annotation` class is the core typing primitive. It wraps any annotation (in
 
 ### The `Annotation` container
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_annotation" -->
 ```python
 from typing import Literal
+
 from typecraft import Annotation
 
 # basic types
 a = Annotation(int)
-assert a.raw is int
-assert a.concrete_type is int
+print(a.raw, a.concrete_type)
 
 # generic types
 a = Annotation(list[int])
-assert a.origin is list
-assert a.concrete_type is list
-assert a.arg_annotations[0].raw is int
+print(a.origin, a.concrete_type, a.arg_annotations[0].raw)
 
 # unions
 a = Annotation(int | str)
 assert a.is_union
-assert [arg.raw for arg in a.arg_annotations] == [int, str]
+print([arg.raw for arg in a.arg_annotations])
 
 # literals
 a = Annotation(Literal["a", "b", "c"])
 assert a.is_literal
-assert a.args == ("a", "b", "c")
+print(a.args)
 
 # type aliases are unwrapped
 type IntList = list[int]
 a = Annotation(IntList)
-assert a.origin is list
-assert a.arg_annotations[0].raw is int
+print(a.origin, a.arg_annotations[0].raw)
 ```
+
+```text
+<class 'int'> <class 'int'>
+<class 'list'> <class 'list'> <class 'int'>
+[<class 'int'>, <class 'str'>]
+('a', 'b', 'c')
+<class 'list'> <class 'int'>
+```
+<!-- pyprojkit-example-end -->
 
 `Annotation` instances are cached by identity, which makes recursive type aliases safe to traverse:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_recursive_alias" show="code" -->
 ```python
 type RecursiveAlias = list[RecursiveAlias] | int
 
@@ -130,13 +143,16 @@ list_ann, int_ann = a.arg_annotations
 # the inner list[RecursiveAlias] is the same Annotation object as `a`
 assert list_ann.arg_annotations[0] is a
 ```
+<!-- pyprojkit-example-end -->
 
 ### Instance and subtype checks
 
 The two most common questions about an annotation are "does this object satisfy it?" (an `isinstance`-like check) and "is this annotation narrower than that one?" (an `issubclass`-like check). TypeCraft exposes both, with full awareness of generics, unions, and `Literal[]`:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_checks" show="code" -->
 ```python
 from typing import Any, Literal
+
 from typecraft import is_instance, is_narrower
 
 # check if an object satisfies an annotation
@@ -154,6 +170,7 @@ assert is_narrower(Literal["a"], Literal["a", "b"])
 assert is_narrower(int, Any)
 assert is_narrower(Any, int)
 ```
+<!-- pyprojkit-example-end -->
 
 These functions accept either a raw annotation or an `Annotation` instance, so they're equally usable in throwaway checks and in code that already has an `Annotation` in hand.
 
@@ -161,26 +178,35 @@ These functions accept either a raw annotation or an `Annotation` instance, so t
 
 `Annotation` automatically splits `Annotated[]` into the underlying type and its extras, exposing both:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_annotated_metadata" -->
 ```python
 from dataclasses import dataclass
 from typing import Annotated
+
 from typecraft import Annotation
+
 
 @dataclass
 class Unit:
     name: str
 
+
 a = Annotation(Annotated[float, Unit("meters"), "positive"])
 
 # the wrapped type
-assert a.raw is float
-assert a.concrete_type is float
+print(a.raw, a.concrete_type)
 
 # extras preserved as a tuple in declaration order
 units = [e for e in a.extras if isinstance(e, Unit)]
-assert units[0].name == "meters"
+print(units[0].name)
 assert "positive" in a.extras
 ```
+
+```text
+<class 'float'> <class 'float'>
+meters
+```
+<!-- pyprojkit-example-end -->
 
 This is the same machinery that the validation and serialization layers use to discover converters declared inline as `Annotated[T, ...]` extras (see below).
 
@@ -193,41 +219,58 @@ The validation and serialization layers are two faces of the same conversion eng
 
 ### `validate()`
 
-In strict mode, `validate()` only accepts objects that already match the target annotation; it fails otherwise. With `strict=False`, builtin coercions kick in:
+By default, `validate()` only accepts objects that already match the target annotation; it fails otherwise. To convert objects, pass validators or set `use_builtin_validators=True`, which enables builtin ones for target types that aren't JSON-serializable, like `date`, dataclasses, and models:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_validate" -->
 ```python
+from datetime import date
 from typing import Annotated
+
 from typecraft import validate
-from typecraft.validating import ValidationParams
+from typecraft.validating import TypeValidator
 
-# strict mode (the default): no conversions
-assert validate([1, 2, 3], list[int]) == [1, 2, 3]
+# no conversions by default
+print(validate([1, 2, 3], list[int]))
 
-# loose mode: builtin coercions
-result = validate(["1", "2", 3], list[int], params=ValidationParams(strict=False))
-assert result == [1, 2, 3]
+# builtin validators: convert to types which aren't JSON-serializable
+print(validate(["2026-01-01"], list[date], use_builtin_validators=True))
+
+# custom validators
+str_to_int = TypeValidator(str, int)
+print(validate(["1", "2", 3], list[int], str_to_int))
 
 # arbitrarily nested generics are walked recursively
 result = validate(
     [[("1", "2"), ("3", "4")], [("5", "6")]],
     list[list[list[int]]],
-    params=ValidationParams(strict=False),
+    str_to_int,
+    TypeValidator(tuple, list),
 )
-assert result == [[[1, 2], [3, 4]], [[5, 6]]]
+print(result)
 
 # Annotated[] is transparent
 result = validate(
     ["1", "2", "3"],
     Annotated[list[int], "positive integers"],
-    params=ValidationParams(strict=False),
+    str_to_int,
 )
-assert result == [1, 2, 3]
+print(result)
 ```
+
+```text
+[1, 2, 3]
+[datetime.date(2026, 1, 1)]
+[1, 2, 3]
+[[[1, 2], [3, 4]], [[5, 6]]]
+[1, 2, 3]
+```
+<!-- pyprojkit-example-end -->
 
 When validation fails, all errors found in the object tree are aggregated into a single `ValidationError` with a path-aware message:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_validation_error" -->
 ```python
-from typecraft import validate, ValidationError
+from typecraft import ValidationError, validate
 
 try:
     validate([1, 2, "3"], list[str | float])
@@ -246,22 +289,33 @@ except ValidationError as e:
     str: No matching converters
     float: No matching converters
 ```
+<!-- pyprojkit-example-end -->
 
 ### `serialize()`
 
 `serialize()` walks an object and produces a JSON-compatible value: `str`, `int`, `float`, `bool`, `None`, or a `list`/`dict` of the same. Builtin types like `tuple`, `set`, `date`, and `datetime` are converted automatically:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_serialize" -->
 ```python
 import datetime
+
 from typecraft import serialize
 
-assert serialize((1, 2, 3)) == [1, 2, 3]
-assert sorted(serialize({1, 2, 3})) == [1, 2, 3]
-assert serialize({"a": [1, 2], "b": [3, 4]}) == {"a": [1, 2], "b": [3, 4]}
+print(serialize((1, 2, 3)))
+print(serialize({1, 2, 3}))
+print(serialize({"a": [1, 2], "b": [3, 4]}))
 
 # datetimes are serialized to ISO-8601 strings
-assert serialize(datetime.date(2026, 1, 1)) == "2026-01-01"
+print(serialize(datetime.date(2026, 1, 1)))
 ```
+
+```text
+[1, 2, 3]
+[1, 2, 3]
+{'a': [1, 2], 'b': [3, 4]}
+2026-01-01
+```
+<!-- pyprojkit-example-end -->
 
 By default, the source type is inferred from the object. Pass `source_type` to influence dispatch. For example, when a fixed-length `tuple[int, str]` should be matched by a converter declared on that exact type rather than the generic `tuple[Any, ...]`.
 
@@ -269,25 +323,35 @@ By default, the source type is inferred from the object. Pass `source_type` to i
 
 The conversion engine is driven by a registry of converters. A `TypeValidator` is a function (or callable) that converts an object of one type to another, paired with declarative match rules:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_type_validator" -->
 ```python
 from typecraft import validate
 from typecraft.validating import TypeValidator
 
+
 class Celsius:
     degrees: float
+
     def __init__(self, degrees: float):
         self.degrees = degrees
+
 
 # convert from float to Celsius
 celsius_validator = TypeValidator(float, Celsius, func=lambda d: Celsius(d))
 
 result = validate(20.0, Celsius, celsius_validator)
 assert isinstance(result, Celsius)
-assert result.degrees == 20.0
+print(result.degrees)
 ```
+
+```text
+20.0
+```
+<!-- pyprojkit-example-end -->
 
 Converters work just as well on parameterized types:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_parameterized_validator" -->
 ```python
 from typecraft import validate
 from typecraft.validating import TypeValidator
@@ -295,28 +359,38 @@ from typecraft.validating import TypeValidator
 # only convert lists of positive ints
 positive_validator = TypeValidator(
     list[int],
-    list[str],
-    func=lambda obj: [str(o) for o in obj],
+    tuple[str, ...],
+    func=lambda obj: tuple(str(o) for o in obj),
     predicate_func=lambda obj: all(o > 0 for o in obj),
 )
 
-assert validate([1, 2, 3], list[str], positive_validator) == ["1", "2", "3"]
+print(validate([1, 2, 3], tuple[str, ...], positive_validator))
 ```
+
+```text
+('1', '2', '3')
+```
+<!-- pyprojkit-example-end -->
 
 Validators can be passed individually to `validate()` or grouped into a `TypeValidatorRegistry` for reuse. The same applies symmetrically to `TypeSerializer` and `TypeSerializerRegistry`.
 
 Converters can also be attached inline using `Annotated[]`:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_inline_converters" -->
 ```python
 from typing import Annotated
+
 from typecraft import serialize, validate
-from typecraft.validating import TypeValidator
 from typecraft.serializing import TypeSerializer
+from typecraft.validating import TypeValidator
+
 
 class MyClass:
     val: int
+
     def __init__(self, val: int):
         self.val = val
+
 
 MY_CLASS_VALIDATOR = TypeValidator(int, MyClass, func=lambda obj: MyClass(obj))
 MY_CLASS_SERIALIZER = TypeSerializer(MyClass, int, func=lambda obj: obj.val)
@@ -328,8 +402,13 @@ validated = validate([0, 1, 2], list[MyClassType])
 assert all(isinstance(o, MyClass) for o in validated)
 
 # serialization discovers the inline serializer
-assert serialize(validated, source_type=list[MyClassType]) == [0, 1, 2]
+print(serialize(validated, source_type=list[MyClassType]))
 ```
+
+```text
+[0, 1, 2]
+```
+<!-- pyprojkit-example-end -->
 
 ### Plain and predicate validators
 
@@ -338,48 +417,63 @@ Two lighter-weight validator forms run at the annotation level itself, without m
 - `PredicateValidator` accepts the object if a boolean function returns `True`, and raises otherwise.
 - `PlainValidator` runs an arbitrary function; its return value replaces the object, and exceptions become validation errors.
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_plain_validators" -->
 ```python
 from typing import Annotated
+
 from typecraft import validate
 from typecraft.validating import PlainValidator, PredicateValidator
 
 # predicate
 positive = PredicateValidator(lambda x: x > 0)
-assert validate([1, 2, 3], list[Annotated[int, positive]]) == [1, 2, 3]
+print(validate([1, 2, 3], list[Annotated[int, positive]]))
+
 
 # transformer (mode="before" runs prior to type-based validation)
-def parse_int(val: object) -> int:
-    if isinstance(val, str):
-        return int(val.strip())
-    if isinstance(val, int):
-        return val
-    raise TypeError(f"cannot parse {type(val).__name__}")
+def strip(val: object) -> object:
+    return val.strip() if isinstance(val, str) else val
 
-stripped = PlainValidator(parse_int, mode="before")
-assert validate(["  1  ", " 2", "3 "], list[Annotated[int, stripped]]) == [1, 2, 3]
+
+stripped = PlainValidator(strip, mode="before")
+print(validate(["  a  ", " b", "c "], list[Annotated[str, stripped]]))
 ```
+
+```text
+[1, 2, 3]
+['a', 'b', 'c']
+```
+<!-- pyprojkit-example-end -->
 
 ### Validator library
 
 For common validation tasks, `typecraft.lib` provides ready-made `BaseValidator` subclasses:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_validator_library" -->
 ```python
 from typing import Annotated
+
 from typecraft import validate
 from typecraft.lib import EmailValidator, IntValidator, StrValidator
 
 # numeric bounds
 type PortType = Annotated[int, IntValidator(gt=0, lt=65536)]
-assert validate(8080, PortType) == 8080
+print(validate(8080, PortType))
 
 # string length bounds
 type ShortStrType = Annotated[str, StrValidator(min_len=1, max_len=64)]
-assert validate("hello", ShortStrType) == "hello"
+print(validate("hello", ShortStrType))
 
 # email pattern
 type EmailType = Annotated[str, EmailValidator()]
-assert validate("user@example.com", EmailType) == "user@example.com"
+print(validate("user@example.com", EmailType))
 ```
+
+```text
+8080
+hello
+user@example.com
+```
+<!-- pyprojkit-example-end -->
 
 Build your own by subclassing `BaseValidator[T]` and implementing `validate()`.
 
@@ -387,10 +481,12 @@ Build your own by subclassing `BaseValidator[T]` and implementing `validate()`.
 
 When validation and serialization are symmetric, `BaseSymmetricTypeConverter` lets you express both in a single class:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_symmetric_converter" part="converter" show="code" -->
 ```python
 from typecraft.converting.converter.symmetric import BaseSymmetricTypeConverter
 from typecraft.serializing import SerializationFrame
 from typecraft.validating import ValidationFrame
+
 
 class RangeConverter(BaseSymmetricTypeConverter[list[int], range]):
     """
@@ -409,10 +505,12 @@ class RangeConverter(BaseSymmetricTypeConverter[list[int], range]):
     def serialize(cls, obj: range, frame: SerializationFrame) -> list[int]:
         return [obj.start, obj.stop, obj.step]
 
+
 # extract the validator/serializer
 validator = RangeConverter.as_validator()
 serializer = RangeConverter.as_serializer()
 ```
+<!-- pyprojkit-example-end -->
 
 Type parameters serve as the source/target types for the validator and serializer, so you don't have to repeat them.
 
@@ -420,6 +518,7 @@ Type parameters serve as the source/target types for the validator and serialize
 
 For ad-hoc validation and serialization of a specific type, `Adapter` packages both directions and an optional pair of registries into a single object:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_symmetric_converter" part="adapter" -->
 ```python
 from typecraft.adapter import Adapter
 from typecraft.serializing import TypeSerializerRegistry
@@ -431,9 +530,15 @@ adapter = Adapter(
     serializer_registry=TypeSerializerRegistry(RangeConverter.as_serializer()),
 )
 
-assert adapter.validate([0, 10]) == range(0, 10)
-assert adapter.serialize(range(10)) == [0, 10, 1]
+print(adapter.validate([0, 10]))
+print(adapter.serialize(range(10)))
 ```
+
+```text
+range(0, 10)
+[0, 10, 1]
+```
+<!-- pyprojkit-example-end -->
 
 ## Models
 
@@ -441,28 +546,35 @@ assert adapter.serialize(range(10)) == [0, 10, 1]
 
 ### Defining a model
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_model" part="define" show="code" -->
 ```python
 from typecraft import BaseModel, ModelConfig
 from typecraft.validating import ValidationParams
+
 
 class Person(BaseModel):
     name: str
     age: int = 0
 
+
 class Team(BaseModel):
-    # opt into coercion for nested validation
-    model_config = ModelConfig(default_validation_params=ValidationParams(strict=False))
+    # opt into builtin validators, e.g. to convert mappings to nested models
+    model_config = ModelConfig(
+        default_validation_params=ValidationParams(use_builtin_validators=True)
+    )
 
     name: str
     members: list[Person]
+
 
 # nested models can be constructed directly...
 team = Team(name="Eng", members=[Person(name="Alice", age=30)])
 
 # ...or from plain dicts, which get validated recursively
-team = Team(name="Eng", members=[{"name": "Alice", "age": "30"}])
+team = Team(name="Eng", members=[{"name": "Alice", "age": 30}])
 assert team.members[0].age == 30
 ```
+<!-- pyprojkit-example-end -->
 
 Validation errors at every level of nesting are aggregated into a single `ValidationError` with a path to each problem.
 
@@ -470,22 +582,29 @@ Validation errors at every level of nesting are aggregated into a single `Valida
 
 `model_validate()` builds an instance from a mapping, and `model_serialize()` produces a JSON-compatible dictionary:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_model" part="load" -->
 ```python
 data = {"name": "Eng", "members": [{"name": "Alice", "age": 30}]}
 
 team = Team.model_validate(data)
-assert team.members[0].name == "Alice"
-
-dump = team.model_serialize()
-assert dump == {"name": "Eng", "members": [{"name": "Alice", "age": 30}]}
+print(team.members[0].name)
+print(team.model_serialize())
 ```
+
+```text
+Alice
+{'name': 'Eng', 'members': [{'name': 'Alice', 'age': 30}]}
+```
+<!-- pyprojkit-example-end -->
 
 ### Field validators and serializers
 
 Use `@field_validator` and `@field_serializer` to attach custom logic to specific fields. Both decorators support a `mode` argument: `"before"` runs prior to type-based conversion, `"after"` runs once the value is the right type.
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_field_validators" -->
 ```python
 from typecraft import BaseModel, field_serializer, field_validator
+
 
 class Account(BaseModel):
     username: str
@@ -507,16 +626,25 @@ class Account(BaseModel):
     def sort_tags(self, obj: set[str]) -> list[str]:
         return sorted(obj)
 
+
 acct = Account(username="  Alice  ", tags={"admin", "active"})
-assert acct.username == "alice"
-assert acct.model_serialize() == {"username": "alice", "tags": ["active", "admin"]}
+print(acct.username)
+print(acct.model_serialize())
 ```
+
+```text
+alice
+{'username': 'alice', 'tags': ['active', 'admin']}
+```
+<!-- pyprojkit-example-end -->
 
 Omit field names to apply the validator/serializer to every field. Validators may take an optional `ValidationInfo` parameter to access the `FieldInfo`, the validation frame, and any user-defined `context`:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_validation_context" -->
 ```python
 from typecraft import BaseModel, field_validator, validate
 from typecraft.model.methods import ValidationInfo
+
 
 class Offset(BaseModel):
     value: int
@@ -527,23 +655,33 @@ class Offset(BaseModel):
             return obj + info.frame.context
         return obj
 
+
 # context is propagated through validate()
-offset = validate({"value": 10}, Offset, context=5)
-assert offset.value == 15
+offset = validate({"value": 10}, Offset, context=5, use_builtin_validators=True)
+print(offset.value)
 ```
+
+```text
+15
+```
+<!-- pyprojkit-example-end -->
 
 ### Type-based validators and serializers
 
 To attach `TypeValidator`s or `TypeSerializer`s scoped to a model (or a subset of its fields), use `@type_validators` / `@type_serializers`:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_type_validators" -->
 ```python
 from typing import Any
+
 from typecraft import BaseModel, type_serializers, type_validators
-from typecraft.validating import TypeValidator
 from typecraft.serializing import TypeSerializer
+from typecraft.validating import TypeValidator
+
 
 class MyInt(int):
     pass
+
 
 class Container(BaseModel):
     raw: int
@@ -559,10 +697,16 @@ class Container(BaseModel):
     def serializers(cls) -> tuple[TypeSerializer[Any, Any], ...]:
         return (TypeSerializer(MyInt, int, func=lambda obj: int(obj)),)
 
+
 c = Container(raw=1, custom=2)
 assert isinstance(c.custom, MyInt)
-assert c.model_serialize() == {"raw": 1, "custom": 2}
+print(c.model_serialize())
 ```
+
+```text
+{'raw': 1, 'custom': 2}
+```
+<!-- pyprojkit-example-end -->
 
 Pass field names to scope a converter to specific fields, or omit them to apply it to all fields.
 
@@ -570,61 +714,90 @@ Pass field names to scope a converter to specific fields, or omit them to apply 
 
 `Field(alias=...)` lets a model use a Pythonic field name internally while reading and writing a different key in serialized form. Pass `by_alias=True` to opt into the alias for either direction:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_aliases" -->
 ```python
 from typecraft import BaseModel, Field
-from typecraft.validating import ValidationParams
 from typecraft.serializing import SerializationParams
+from typecraft.validating import ValidationParams
+
 
 class Config(BaseModel):
     api_key: str = Field(alias="api-key")
 
+
 # load using the alias
-cfg = Config.model_validate({"api-key": "secret"}, params=ValidationParams(by_alias=True))
-assert cfg.api_key == "secret"
+cfg = Config.model_validate(
+    {"api-key": "secret"}, params=ValidationParams(by_alias=True)
+)
+print(cfg.api_key)
 
 # dump using the alias
-dump = cfg.model_serialize(params=SerializationParams(by_alias=True))
-assert dump == {"api-key": "secret"}
+print(cfg.model_serialize(params=SerializationParams(by_alias=True)))
 ```
+
+```text
+secret
+{'api-key': 'secret'}
+```
+<!-- pyprojkit-example-end -->
 
 ### Validate on assignment
 
 By default, validation runs only at construction time. Set `validate_on_assignment=True` to revalidate on every attribute assignment:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_validate_on_assignment" -->
 ```python
 from typecraft import BaseModel, ModelConfig, ValidationError
+
 
 class Strict(BaseModel):
     model_config = ModelConfig(validate_on_assignment=True)
 
     count: int = 0
 
+
 s = Strict()
 s.count = 5
 
 try:
-    s.count = "5"  # type: ignore
-except ValidationError:
-    pass
+    s.count = "5"
+except ValidationError as e:
+    print(e)
 ```
+
+```text
+1 validation error for Strict
+count=5: str -> int: TypeError
+  No matching converters
+```
+<!-- pyprojkit-example-end -->
 
 ### Forbidding extra fields
 
 By default, extra fields passed to a model are silently ignored. Set `extra="forbid"` to raise on them:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_forbid_extra" -->
 ```python
 from typecraft import BaseModel, ModelConfig, ValidationError
+
 
 class Strict(BaseModel):
     model_config = ModelConfig(extra="forbid")
 
     name: str
 
+
 try:
     Strict.model_validate({"name": "alice", "rogue": True})
 except ValidationError as e:
     print(e)
 ```
+
+```text
+1 validation error for Strict
+rogue: Extra field
+```
+<!-- pyprojkit-example-end -->
 
 ## TOML extra
 
@@ -634,18 +807,23 @@ The `typecraft.extras.toml` module layers TypeCraft's modeling on top of [`tomlk
 
 Subclass `BaseDocument` for the top-level document and `BaseTable` / `BaseInlineTable` for nested tables. Field types may be Python primitives, `tomlkit` item types, or other wrapper subclasses:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_toml_document" part="define" show="code" -->
 ```python
 from tomlkit.items import Integer, String
+
 from typecraft import Field
 from typecraft.extras.toml import BaseDocument, BaseInlineTable, BaseTable
+
 
 class ServerTable(BaseTable):
     host: String
     port: Integer
 
+
 class CredentialsInline(BaseInlineTable):
     user: str
     password: str
+
 
 class Config(BaseDocument):
     name: String
@@ -653,24 +831,30 @@ class Config(BaseDocument):
     credentials: CredentialsInline
     optional_note: str | None = None
 ```
+<!-- pyprojkit-example-end -->
 
 ### Arrays
 
 Use `ArrayWrapper[T]` for arrays of primitive or inline-table items, and `AoTWrapper[T]` for arrays of standalone tables:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_toml_arrays" show="code" -->
 ```python
-from typecraft.extras.toml import AoTWrapper, ArrayWrapper, BaseDocument, BaseTable
 from tomlkit.items import String
+
+from typecraft.extras.toml import AoTWrapper, ArrayWrapper, BaseDocument, BaseTable
+
 
 class Endpoint(BaseTable):
     path: String
     method: String
+
 
 class API(BaseDocument):
     allowed_ports: ArrayWrapper[int]
     grid: ArrayWrapper[ArrayWrapper[int]]
     endpoints: AoTWrapper[Endpoint]
 ```
+<!-- pyprojkit-example-end -->
 
 The wrappers behave like ordinary `MutableSequence`s &mdash; iterate, index, append, slice-assign, and so on. Mutations propagate to the underlying `tomlkit` array.
 
@@ -678,6 +862,7 @@ The wrappers behave like ordinary `MutableSequence`s &mdash; iterate, index, app
 
 Loading parses with `tomlkit` and validates the result against your model. Dumping emits the wrapped `tomlkit` document, so any formatting that came in is preserved on the way out:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_toml_document" part="round-trip" -->
 ```python
 from pathlib import Path
 
@@ -703,8 +888,20 @@ print(config.dumps())
 config.dump(Path("config.toml"))
 ```
 
+```text
+name = "my-service"
+credentials = {user = "admin", password = "hunter2"}
+optional_note = "patched"
+
+[server]
+host = "0.0.0.0"
+port = 9090
+```
+<!-- pyprojkit-example-end -->
+
 Setting an `Optional` field to `None` removes the corresponding key from the document, and assigning a wrapper instance plugs it into the same `tomlkit` tree:
 
+<!-- pyprojkit-example-start test="test/test_examples.py::test_toml_document" part="assign" show="code" -->
 ```python
 new_server = ServerTable(host="127.0.0.1", port=8000)
 config.server = new_server
@@ -715,3 +912,4 @@ assert config.tomlkit_obj["server"]["port"] == 8000
 config.optional_note = None
 assert "optional_note" not in config.tomlkit_obj
 ```
+<!-- pyprojkit-example-end -->
