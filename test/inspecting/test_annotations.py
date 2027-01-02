@@ -600,3 +600,12 @@ def test_bare_type_is_narrower():
     assert Annotation(type).is_narrower(Callable[..., object])
     assert Annotation(type[int]).is_narrower(Callable[..., object])
     assert not Annotation(type).is_narrower(Callable[..., int])
+
+
+def test_frozenset_check_instance():
+    """
+    Test that items of a frozen set are checked.
+    """
+    assert Annotation(frozenset[int]).check_instance(frozenset({1, 2}))
+    assert not Annotation(frozenset[int]).check_instance(frozenset({1, "a"}))
+    assert Annotation(frozenset).check_instance(frozenset({1, "a"}))

@@ -298,7 +298,9 @@ class Annotation:
         if not isinstance(obj, self.concrete_type):
             return False
 
-        if recurse and issubclass(self.concrete_type, (list, tuple, set, dict)):
+        if recurse and issubclass(
+            self.concrete_type, (list, tuple, set, frozenset, dict)
+        ):
             return self._check_collection(obj)
 
         # concrete type matches and is not a collection (or we're not recursing)
@@ -430,7 +432,7 @@ class Annotation:
         """
         assert isinstance(obj, self.concrete_type)
 
-        if isinstance(obj, (list, set)):
+        if isinstance(obj, (list, set, frozenset)):
             return self._check_list_or_set(obj)
         elif isinstance(obj, tuple):
             return self._check_tuple(obj)
@@ -438,8 +440,8 @@ class Annotation:
             assert isinstance(obj, dict)
             return self._check_dict(obj)
 
-    def _check_list_or_set(self, obj: list[Any] | set[Any]) -> bool:
-        other_type = list if isinstance(obj, list) else set
+    def _check_list_or_set(self, obj: list[Any] | set[Any] | frozenset[Any]) -> bool:
+        other_type = next(t for t in (list, set, frozenset) if isinstance(obj, t))
         my_args = self._extract_my_args(other_type)
         assert len(my_args) in {0, 1}
         arg = my_args[0] if len(my_args) else ANY
