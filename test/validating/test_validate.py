@@ -2,7 +2,7 @@
 Test end-to-end validation via APIs.
 """
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from types import NoneType
 from typing import Annotated, Any, Literal
 
@@ -425,23 +425,40 @@ def test_nested_union():
     assert validate([1, "a", 1.5], list[int | StrFloatType]) == [1, "a", 1.5]
 
 
-def test_unknown_item_type():
+def test_unspecified_item_type():
     """
-    Test collections for which the item type can't be determined.
+    Test that items can be of any type if not specified by the target type.
     """
+    objs: tuple[tuple[Any, Any], ...] = (
+        ([1, "a"], list),
+        ((1, "a"), tuple),
+        ({1, "a"}, set),
+        (frozenset({1, "a"}), frozenset),
+        ({0: "a"}, dict),
+        (MyList([1, "a"]), MyList),
+        (MyDict({0: "a"}), MyDict),
+    )
+    for obj, target in objs:
+        assert validate(obj, target) is obj
 
-    class CustomIterable:
-        def __iter__(self) -> Iterator[int]:
-            return iter((1, 2))
+    # nested
+    obj = [[1, "a"], ["b"]]
+    assert validate(obj, list[list]) is obj
 
-    with raises(ValidationError, match="Could not determine collection type"):
-        validate(CustomIterable(), list[int], TypeValidator(CustomIterable, list))
+    # bound of type parameter still applies
+    class BoundList[T: int](list[T]):
+        pass
 
-    with raises(ValidationError, match="Could not find item annotation of collection"):
-        validate((1, 2), list, LIST_VALIDATOR)
+    obj = BoundList([1, 2])
+    assert validate(obj, BoundList) is obj
+    with raises(ValidationError, match="No matching converters"):
+        validate(BoundList([1, "a"]), BoundList)  # type: ignore
 
-    with raises(TypeError, match="Could not find item annotation of dict"):
-        validate({0: "a"}, dict)
+    # with conversion
+    assert validate((1, "a"), list, LIST_VALIDATOR) == [1, "a"]
+    result = validate((1, "a"), MyList, TypeValidator(tuple, MyList))
+    assert type(result) is MyList
+    assert result == [1, "a"]
 
 
 def test_cycle():
