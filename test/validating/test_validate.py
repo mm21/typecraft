@@ -521,6 +521,125 @@ def test_custom_mapping():
         assert result == {"a": 1}
 
 
+def test_collection_converter():
+    """
+    Test converters which convert a whole collection to the same type of collection with
+    different items.
+    """
+    cases: tuple[tuple[Any, Any, Any, Any], ...] = (
+        ([1, 2], list[int], list[str], ["#1", "#2"]),
+        ({1, 2}, set[int], set[str], {"#1", "#2"}),
+        (frozenset({1}), frozenset[int], frozenset[str], frozenset({"#1"})),
+        ((1, 2), tuple[int, ...], tuple[str, ...], ("#1", "#2")),
+        ((1, 2), tuple[int, int], tuple[str, str], ("#1", "#2")),
+    )
+
+    def convert(obj: Any) -> Any:
+        return type(obj)(f"#{o}" for o in obj)
+
+    for obj, source, target, expected in cases:
+        validator = TypeValidator(source, target, func=convert)
+
+        # takes precedence over item validator, regardless of order
+        assert validate(obj, target, validator) == expected
+        assert validate(obj, target, validator, STR_VALIDATOR) == expected
+        assert validate(obj, target, STR_VALIDATOR, validator) == expected
+
+        # inline, nested, and in a union
+        assert validate(obj, Annotated[target, validator]) == expected
+        nested_target: Any = dict[int, list[target]]  # type: ignore
+        assert validate({0: [obj]}, nested_target, validator) == {0: [expected]}
+        assert validate(obj, target | None, validator) == expected
+        assert validate(obj, int | (target | None), validator) == expected
+
+
+def test_collection_converter_dict():
+    """
+    Test converter of a whole dict.
+    """
+    validator = TypeValidator(
+        dict[str, int], dict[str, str], func=lambda obj: {k: f"#{obj[k]}" for k in obj}
+    )
+    assert validate({"a": 1}, dict[str, str], validator, STR_VALIDATOR) == {"a": "#1"}
+
+
+def test_collection_converter_union():
+    """
+    Test selecting from a union of collections by what the converter supports.
+    """
+    validator = TypeValidator(
+        list[int], list[str], func=lambda obj: [f"#{o}" for o in obj]
+    )
+    assert validate([1], list[bytes] | list[str], validator) == ["#1"]
+
+
+def test_collection_converter_unused():
+    """
+    Test cases in which items are converted individually, or not at all, even though
+    there's a converter for the collection.
+    """
+
+    def fail(obj: list[int]) -> list[str]:
+        raise AssertionError("Shouldn't be used")
+
+    validator = TypeValidator(list[int], list[str], func=fail)
+
+    # already valid
+    for obj in ([], ["a"]):
+        assert validate(obj, list[str], validator) is obj
+
+    # doesn't match source type or predicate
+    assert validate([1, "a"], list[str], validator, STR_VALIDATOR) == ["1", "a"]
+    validator = TypeValidator(
+        list[int], list[str], func=fail, predicate_func=lambda obj: len(obj) > 1
+    )
+    assert validate([1], list[str], validator, STR_VALIDATOR) == ["1"]
+
+
+def test_collection_converter_unspecified_items():
+    """
+    Test that converters which don't state their target's item types, and therefore may
+    not convert the items, don't take precedence over item converters.
+    """
+    unspecified: tuple[tuple[Any, Any, Any], ...] = (
+        ([1], list, list[str]),
+        ([1], list[Any], list[str]),
+        ([1], list[Any | str], list[str]),
+        ([[1]], list[list], list[list[str]]),
+    )
+    for obj, converter_target, target in unspecified:
+        validator = TypeValidator(list, converter_target, func=lambda obj: obj)
+        result = validate(obj, target, STR_VALIDATOR, validator)
+        assert result == ([["1"]] if isinstance(obj[0], list) else ["1"])
+
+    # generic subclass: reaches item, which can't be constructed without a converter
+    validator = TypeValidator(list, list[MyList], func=lambda obj: obj)
+    with raises(ValidationError, match="Cannot construct instance of target type"):
+        validate([MyList([1])], list[MyList[str]], STR_VALIDATOR, validator)
+
+    # doesn't hide another converter which does state them
+    general = TypeValidator(list, list, func=lambda obj: obj)
+    specific = TypeValidator(
+        list[int], list[str], func=lambda obj: [f"#{o}" for o in obj]
+    )
+    assert validate([1], list[str], specific, general) == ["#1"]
+
+
+def test_collection_converter_error():
+    """
+    Test that an error in a collection converter is reported.
+    """
+
+    def fail(obj: list[int]) -> list[str]:
+        raise ValueError("Invalid list")
+
+    validator = TypeValidator(list[int], list[str], func=fail)
+    with raises(ValidationError, match="Invalid list") as exc_info:
+        validate([1], list[str], validator, STR_VALIDATOR)
+
+    assert len(exc_info.value.errors) == 1
+
+
 def test_cycle():
     """
     Test that an object containing itself raises an error.

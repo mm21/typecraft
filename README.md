@@ -359,18 +359,20 @@ from typecraft.validating import TypeValidator
 # only convert lists of positive ints
 positive_validator = TypeValidator(
     list[int],
-    tuple[str, ...],
-    func=lambda obj: tuple(str(o) for o in obj),
+    list[str],
+    func=lambda obj: [str(o) for o in obj],
     predicate_func=lambda obj: all(o > 0 for o in obj),
 )
 
-print(validate([1, 2, 3], tuple[str, ...], positive_validator))
+print(validate([1, 2, 3], list[str], positive_validator))
 ```
 
 ```text
-('1', '2', '3')
+['1', '2', '3']
 ```
 <!-- pyprojkit-example-end -->
+
+A converter for a whole collection, like this one, takes precedence over converters for its items. It's only used if the object isn't already valid, and if its target type specifies the item types, e.g. `list[str]` rather than `list`. Otherwise, items are converted individually.
 
 Validators can be passed individually to `validate()` or grouped into a `TypeValidatorRegistry` for reuse. The same applies symmetrically to `TypeSerializer` and `TypeSerializerRegistry`.
 
@@ -430,17 +432,21 @@ print(validate([1, 2, 3], list[Annotated[int, positive]]))
 
 
 # transformer (mode="before" runs prior to type-based validation)
-def strip(val: object) -> object:
-    return val.strip() if isinstance(val, str) else val
+def parse_int(val: object) -> int:
+    if isinstance(val, str):
+        return int(val.strip())
+    if isinstance(val, int):
+        return val
+    raise TypeError(f"cannot parse {type(val).__name__}")
 
 
-stripped = PlainValidator(strip, mode="before")
-print(validate(["  a  ", " b", "c "], list[Annotated[str, stripped]]))
+stripped = PlainValidator(parse_int, mode="before")
+print(validate(["  1  ", " 2", "3 "], list[Annotated[int, stripped]]))
 ```
 
 ```text
 [1, 2, 3]
-['a', 'b', 'c']
+[1, 2, 3]
 ```
 <!-- pyprojkit-example-end -->
 

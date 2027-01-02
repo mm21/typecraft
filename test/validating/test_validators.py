@@ -436,6 +436,47 @@ def test_plain():
     )
 
 
+def test_plain_before_type_change():
+    """
+    Test plain validators with mode="before" which change the type of the object.
+    """
+
+    def parse_int(obj: object) -> object:
+        return int(obj) if isinstance(obj, str) else obj
+
+    def split(obj: object) -> object:
+        return obj.split(",") if isinstance(obj, str) else obj
+
+    to_int = PlainValidator(parse_int, mode="before")
+    to_list = PlainValidator(split, mode="before")
+
+    assert validate(["1", 2], list[Annotated[int, to_int]]) == [1, 2]
+
+    # type-based validators are matched against the new type
+    str_to_int = TypeValidator(str, int)
+    assert validate("1,2", Annotated[list[int], to_list], str_to_int) == [1, 2]
+
+    # validators still run in order, with the type returned by the previous one
+    sources: list[Any] = []
+
+    def record(obj: object, frame: ValidationFrame) -> object:
+        sources.append(frame.source_annotation.raw)
+        return obj
+
+    recorder = PlainValidator(record, mode="before")
+    assert validate("1", Annotated[int, recorder, to_int, recorder]) == 1
+    assert sources == [str, int]
+
+    # returning the wrong type is still an error
+    with raises(ValidationError, match="list -> int: TypeError\n  No matching"):
+        validate("1", Annotated[int, to_list])
+
+    # errors afterwards refer to the new type
+    positive = PredicateValidator(lambda obj: obj > 0)
+    with raises(ValidationError, match="<root>=-1: int -> int: PredicateError"):
+        validate("-1", Annotated[int, to_int, positive])
+
+
 def test_int_validator():
     """
     Test IntValidator with lt/lte/gt/gte bounds.

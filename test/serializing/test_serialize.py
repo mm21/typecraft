@@ -184,3 +184,22 @@ def test_registry():
 
     assert registry.serializers == (serializer,)
     assert serialize([1j], registry=registry) == ["1j"]
+
+
+def test_collection_converter():
+    """
+    Test serializers which convert a whole collection to the same type of collection.
+    """
+    serializer = TypeSerializer(
+        list[complex], list[str], func=lambda obj: [f"#{o}" for o in obj]
+    )
+    item_serializer = TypeSerializer(complex, str, func=lambda obj: str(obj))
+
+    assert serialize([1j], serializer, item_serializer) == ["#1j"]
+    assert serialize({"a": [1j]}, serializer) == {"a": ["#1j"]}
+    assert serialize([1j], serializer, source_type=list[complex]) == ["#1j"]
+
+    # already serializable
+    obj = [1]
+    unused = TypeSerializer(list[int], list[str], func=lambda obj: ["unused"])
+    assert serialize(obj, unused) is obj
