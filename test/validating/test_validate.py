@@ -2,13 +2,15 @@
 Test end-to-end validation via APIs.
 """
 
-from collections.abc import Generator
-from types import NoneType
+from collections import ChainMap, deque
+from collections.abc import Generator, Iterable, Iterator, Mapping
+from types import MappingProxyType, NoneType
 from typing import Annotated, Any, Literal
 
 from pytest import raises
 
 from typecraft.converting.builtin_converters import (
+    DICT_VALIDATOR,
     FROZENSET_VALIDATOR,
     LIST_VALIDATOR,
     SET_VALIDATOR,
@@ -459,6 +461,64 @@ def test_unspecified_item_type():
     result = validate((1, "a"), MyList, TypeValidator(tuple, MyList))
     assert type(result) is MyList
     assert result == [1, "a"]
+
+
+def test_custom_iterable():
+    """
+    Test converting iterables which aren't builtin collections.
+    """
+
+    class CustomIterable:
+        def __iter__(self) -> Iterator[str]:
+            return iter(("1", "2"))
+
+    def get_objs() -> tuple[Iterable[str], ...]:
+        return (
+            CustomIterable(),
+            map(str, (1, 2)),
+            {"1": None, "2": None}.keys(),
+            deque(("1", "2")),
+        )
+
+    cases: tuple[tuple[Any, TypeValidator, Any], ...] = (
+        (list[int], LIST_VALIDATOR, [1, 2]),
+        (tuple[int, ...], TUPLE_VALIDATOR, (1, 2)),
+        (tuple[int, int], TUPLE_VALIDATOR, (1, 2)),
+        (set[int], SET_VALIDATOR, {1, 2}),
+        (frozenset[int], FROZENSET_VALIDATOR, frozenset({1, 2})),
+    )
+    for target, validator, expected in cases:
+        for obj in get_objs():
+            assert validate(obj, target, validator, INT_VALIDATOR) == expected
+
+
+def test_str_to_collection():
+    """
+    Test that strings aren't split into a collection, even though they're iterable.
+    """
+    for obj in ("ab", b"ab", bytearray(b"ab")):
+        with raises(ValidationError, match="Can't convert items of"):
+            validate(obj, list, LIST_VALIDATOR)
+
+
+def test_custom_mapping():
+    """
+    Test converting mappings which aren't a `dict`.
+    """
+
+    class CustomMapping(Mapping[str, str]):
+        def __getitem__(self, key: str) -> str:
+            return {"a": "1"}[key]
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(("a",))
+
+        def __len__(self) -> int:
+            return 1
+
+    for obj in (CustomMapping(), MappingProxyType({"a": "1"}), ChainMap({"a": "1"})):
+        result = validate(obj, dict[str, int], DICT_VALIDATOR, INT_VALIDATOR)
+        assert result == {"a": 1}
 
 
 def test_cycle():

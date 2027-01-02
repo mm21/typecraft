@@ -276,7 +276,10 @@ def _extract_value_item_anns(
     - Returns `Annotation` if the annotation applies to each item in obj
     - Returns `tuple[Annotation, ...]` if obj is a fixed-length tuple
     """
-    if issubclass(ann.concrete_type, tuple):
+    if issubclass(ann.concrete_type, (str, bytes, bytearray)):
+        # iterable, but not meant to be treated as a collection
+        raise TypeError(f"Can't convert items of {ann}")
+    elif issubclass(ann.concrete_type, tuple):
         source_args = extract_tuple_args(ann)
         if isinstance(source_args, tuple) and len(obj) != len(source_args):
             raise ValueError(
@@ -288,9 +291,8 @@ def _extract_value_item_anns(
         collection_cls = next(
             (t for t in COLLECTION_TYPES if issubclass(ann.concrete_type, t)), None
         )
-        if not collection_cls:
-            raise TypeError(f"Could not determine collection type for annotation {ann}")
-        return _extract_value_item_ann(ann, collection_cls)
+        # item type of other iterables is unknown
+        return _extract_value_item_ann(ann, collection_cls) if collection_cls else ANY
 
 
 def _extract_value_item_ann(ann: Annotation, base_cls: type) -> Annotation:
@@ -307,7 +309,7 @@ def _extract_value_item_ann(ann: Annotation, base_cls: type) -> Annotation:
     args = extract_args(ann.raw, base_cls)
     assert len(args) <= 1
 
-    return _get_arg_ann(args[0]) if len(args) else ANY
+    return _get_arg_ann(args[0]) if args else ANY
 
 
 def _extract_mapping_item_ann(ann: Annotation) -> tuple[Annotation, Annotation]:
@@ -315,6 +317,10 @@ def _extract_mapping_item_ann(ann: Annotation) -> tuple[Annotation, Annotation]:
     Extract item annotations as (key annotation, value annotation) for mapping
     collection, or `Any` if not specified.
     """
+    if not issubclass(ann.concrete_type, dict):
+        # item types of other mappings are unknown
+        return ANY, ANY
+
     args = extract_args(ann.raw, dict)
     assert len(args) in {0, 2}
 
