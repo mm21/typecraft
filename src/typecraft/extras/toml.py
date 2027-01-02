@@ -252,6 +252,11 @@ class BaseArrayWrapper[TomlkitT: list, ItemT: ArrayItemType | BaseTable](
     Base array of either primitive types or tables.
     """
 
+    _item_cls: type[Item] = Item
+    """
+    Type of tomlkit items which can be contained in the tomlkit object.
+    """
+
     __list: list[ItemType]
     """
     List of ItemT values normalized to tomlkit objects or wrappers.
@@ -286,10 +291,7 @@ class BaseArrayWrapper[TomlkitT: list, ItemT: ArrayItemType | BaseTable](
         else:
             assert isinstance(index, slice)
             assert isinstance(value, Iterable)
-            values_ = _normalize_values(value)
-            self.__list[index] = values_
-            if self._tomlkit_obj is not None:
-                self._tomlkit_obj[index] = _normalize_items(values_)
+            self.__set_slice(index, _normalize_values(value))
 
     def __delitem__(self, index: int | slice):
         del self.__list[index]
@@ -343,6 +345,38 @@ class BaseArrayWrapper[TomlkitT: list, ItemT: ArrayItemType | BaseTable](
         assert len(tomlkit_obj) == 0
         tomlkit_obj.extend(_normalize_items(self.__list))
 
+    def __set_slice(self, index: slice, values: list[ItemType]):
+        """
+        Assign normalized values to a slice, leaving this wrapper and its tomlkit object
+        unchanged if any are invalid.
+        """
+        if self._tomlkit_obj is None:
+            self.__list[index] = values
+            return
+
+        items = _normalize_items(values)
+        for item in items:
+            if not isinstance(item, self._item_cls):
+                raise ValueError(
+                    f"Expected item of type {self._item_cls}, got {type(item)}"
+                )
+
+        # raises ValueError if length doesn't match that of an extended slice
+        start, stop, step = index.indices(len(self.__list))
+        self.__list[index] = values
+
+        # assign individual items, as tomlkit arrays don't support slices; this also
+        # preserves formatting of replaced items
+        indices = range(start, stop, step)
+        for i, item in zip(indices, items, strict=False):
+            self._tomlkit_obj[i] = item
+
+        # remove excess items or insert additional ones
+        if len(items) < len(indices):
+            del self._tomlkit_obj[start + len(items) : stop]
+        for i in range(len(indices), len(items)):
+            self._tomlkit_obj.insert(start + i, items[i])
+
 
 class ArrayWrapper[ItemT: ArrayItemType](BaseArrayWrapper[Array, ItemT]):
     """
@@ -361,6 +395,8 @@ class AoTWrapper[ItemT: BaseTable](BaseArrayWrapper[AoT, ItemT]):
     """
     Array of (non-inline) tables.
     """
+
+    _item_cls = Table
 
     def _create_tomlkit_obj(self) -> AoT:
         return AoT([])

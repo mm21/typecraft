@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tomlkit
+from pytest import mark, raises
 from tomlkit.items import Array, InlineTable, Integer, String
 
 from typecraft.extras.toml import (
@@ -241,3 +242,74 @@ def test_table_array():
 
     document.table_array_test[1:] = [tables[2]]
     assert load_dumped() == ["a", "c"]
+
+
+@mark.parametrize(
+    "index",
+    (
+        slice(None),
+        slice(1),
+        slice(1, 3),
+        slice(1, 1),
+        slice(2, 1),
+        slice(-2, None),
+        slice(10, 20),
+        slice(None, None, 2),
+        slice(None, None, -1),
+    ),
+)
+@mark.parametrize("values", ([], [7], [7, 8], [7, 8, 9, 10]))
+@mark.parametrize(
+    "string", ("[]", "[1, 2, 3, 4]", "[\n    1,\n    2, # two\n    3,\n]")
+)
+def test_loaded_array_slice(string: str, index: slice, values: list[int]):
+    """
+    Test that assigning a slice to a loaded array has the same result as for a list,
+    including if the number of items doesn't match an extended slice.
+    """
+    document = ArrayDocumentTest.loads(f"array_test = {string}\n")
+    original = document.dumps()
+    expected = [int(i) for i in document.array_test]
+
+    try:
+        expected[index] = values
+    except ValueError:
+        with raises(ValueError, match="attempt to assign sequence"):
+            document.array_test[index] = values
+        assert document.dumps() == original
+    else:
+        document.array_test[index] = values
+
+    assert document.array_test == expected
+    assert document.tomlkit_obj["array_test"] == expected
+    assert ArrayDocumentTest.loads(document.dumps()).array_test == expected
+
+
+def test_loaded_array_slice_formatting():
+    """
+    Test that formatting is preserved upon replacing some items.
+    """
+    document = ArrayDocumentTest.loads(
+        "array_test = [\n    1, # one\n    2, # two\n    3, # three\n]\n"
+    )
+    document.array_test[1:] = [20, 30]
+    assert (
+        document.dumps()
+        == "array_test = [\n    1, # one\n    20, # two\n    30, # three\n]\n"
+    )
+
+
+def test_array_slice_invalid():
+    """
+    Test that neither the wrapper nor document is changed if an item is invalid.
+    """
+    document = AoTDocumentTest.loads('[[table_array_test]]\ntable_string_test = "a"\n')
+    original = document.dumps()
+    table = TableTest(table_string_test=tomlkit.string("b"))
+
+    for values in ([table, 1], [table, object()]):
+        with raises(ValueError):
+            document.table_array_test[:] = values  # type: ignore
+
+        assert len(document.table_array_test) == 1
+        assert document.dumps() == original

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Generator, Iterable, Mapping, Sized
+from typing import Any, TypeVar
 
 from ..inspecting.annotations import ANY, Annotation, extract_tuple_args
 from ..inspecting.generics import extract_args
@@ -201,7 +202,7 @@ def convert_to_dict(
 
     # extract item annotations
     source_key_ann, source_value_ann = _extract_mapping_item_ann(
-        frame.source_annotation, default=ANY
+        frame.source_annotation
     )
     target_key_ann, target_value_ann = _extract_mapping_item_ann(
         frame.target_annotation
@@ -275,7 +276,10 @@ def _extract_value_item_anns(
     - Returns `Annotation` if the annotation applies to each item in obj
     - Returns `tuple[Annotation, ...]` if obj is a fixed-length tuple
     """
-    if issubclass(ann.concrete_type, tuple):
+    if issubclass(ann.concrete_type, (str, bytes, bytearray)):
+        # iterable, but not meant to be treated as a collection
+        raise TypeError(f"Can't convert items of {ann}")
+    elif issubclass(ann.concrete_type, tuple):
         source_args = extract_tuple_args(ann)
         if isinstance(source_args, tuple) and len(obj) != len(source_args):
             raise ValueError(
@@ -287,16 +291,13 @@ def _extract_value_item_anns(
         collection_cls = next(
             (t for t in COLLECTION_TYPES if issubclass(ann.concrete_type, t)), None
         )
-        if not collection_cls:
-            raise TypeError(f"Could not determine collection type for annotation {ann}")
-        return _extract_value_item_ann(ann, collection_cls, default=ANY)
+        # item type of other iterables is unknown
+        return _extract_value_item_ann(ann, collection_cls) if collection_cls else ANY
 
 
-def _extract_value_item_ann(
-    ann: Annotation, base_cls: type, default: Annotation | None = None
-) -> Annotation:
+def _extract_value_item_ann(ann: Annotation, base_cls: type) -> Annotation:
     """
-    Extract item annotation for non-tuple value collection.
+    Extract item annotation for non-tuple value collection, or `Any` if not specified.
     """
     # handle special cases
     if issubclass(ann.concrete_type, Generator):
@@ -308,29 +309,29 @@ def _extract_value_item_ann(
     args = extract_args(ann.raw, base_cls)
     assert len(args) <= 1
 
-    if len(args) == 1:
-        return Annotation(args[0])
-
-    if default:
-        return default
-
-    raise TypeError(f"Could not find item annotation of collection {ann}")
+    return _get_arg_ann(args[0]) if args else ANY
 
 
-def _extract_mapping_item_ann(
-    ann: Annotation, default: Annotation | None = None
-) -> tuple[Annotation, Annotation]:
+def _extract_mapping_item_ann(ann: Annotation) -> tuple[Annotation, Annotation]:
     """
     Extract item annotations as (key annotation, value annotation) for mapping
-    collection.
+    collection, or `Any` if not specified.
     """
+    if not issubclass(ann.concrete_type, dict):
+        # item types of other mappings are unknown
+        return ANY, ANY
+
     args = extract_args(ann.raw, dict)
     assert len(args) in {0, 2}
 
-    if len(args) == 2:
-        return Annotation(args[0]), Annotation(args[1])
+    return (_get_arg_ann(args[0]), _get_arg_ann(args[1])) if len(args) else (ANY, ANY)
 
-    if default:
-        return default, default
 
-    raise TypeError(f"Could not find item annotation of dict {ann}")
+def _get_arg_ann(arg: Any) -> Annotation:
+    """
+    Get annotation for type argument, or `Any` if it's an unresolved type variable
+    without a bound.
+    """
+    if isinstance(arg, TypeVar) and arg.__bound__ is None:
+        return ANY
+    return Annotation(arg)
