@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any, cast
 
 from ..exceptions import BaseConversionError, ConversionErrorDetail
@@ -229,6 +229,13 @@ class BaseConversionEngine[
         if not frame_.target_annotation.check_instance(obj, recurse=False):
             return self.__invoke_conversion(obj, frame_)
 
+        # check for a converter of the whole collection before recursing into items
+        if collection_conversion := self.__find_collection_converter(obj, frame_):
+            converter, target_annotation = collection_conversion
+            return self.__invoke_conversion(
+                obj, frame_._copy(target_annotation=target_annotation), converter
+            )
+
         # if target is a union, select which specific annotation matches the object
         if frame_.target_annotation.is_union:
             frame_ = frame_._copy(
@@ -292,13 +299,19 @@ class BaseConversionEngine[
             assert issubclass(target_type, dict)
             return convert_to_dict(cast(Mapping, obj), frame)
 
-    def __invoke_conversion(self, obj: object, frame: FrameT) -> object | ErrorSentinel:
+    def __invoke_conversion(
+        self, obj: object, frame: FrameT, converter: BaseTypeConverter | None = None
+    ) -> object | ErrorSentinel:
+        """
+        Invoke conversion using the converter if given, otherwise the first one which
+        matches.
+        """
         if frame.target_annotation.is_union:
             # handle union
             converted_obj = self.__invoke_union_conversion(obj, frame)
         else:
             # handle single target type
-            converted_obj = self.__invoke_type_conversion(obj, frame)
+            converted_obj = self.__invoke_type_conversion(obj, frame, converter)
 
         if isinstance(converted_obj, ErrorSentinel):
             return converted_obj
@@ -366,14 +379,14 @@ class BaseConversionEngine[
         return ERROR_SENTINEL
 
     def __invoke_type_conversion(
-        self, obj: object, frame: FrameT
+        self, obj: object, frame: FrameT, converter: BaseTypeConverter | None
     ) -> object | ErrorSentinel:
         """
         Invoke conversion to a single (non-union) type.
         """
         assert not frame.target_annotation.is_union
         converted_obj, exception = self.__attempt_conversion(
-            obj, frame, frame.target_annotation
+            obj, frame, frame.target_annotation, converter
         )
 
         if converted_obj is not ERROR_SENTINEL:
@@ -388,9 +401,16 @@ class BaseConversionEngine[
         return ERROR_SENTINEL
 
     def __attempt_conversion(
-        self, obj: object, frame: FrameT, target_annotation: Annotation
+        self,
+        obj: object,
+        frame: FrameT,
+        target_annotation: Annotation,
+        converter: BaseTypeConverter | None = None,
     ) -> tuple[Any | ErrorSentinel, Exception | None]:
-        if converter := self.__find_converter(obj, frame, target_annotation):
+        converter = converter or next(
+            self.__find_converters(obj, frame, target_annotation), None
+        )
+        if converter:
             frame_ = frame._copy(target_annotation=target_annotation)
             try:
                 return (converter.convert(obj, frame_), None)
@@ -407,9 +427,40 @@ class BaseConversionEngine[
                 return (ERROR_SENTINEL, error)
         return (ERROR_SENTINEL, TypeError("No matching converters"))
 
-    def __find_converter(
+    def __find_collection_converter(
+        self, obj: object, frame: FrameT
+    ) -> tuple[BaseTypeConverter, Annotation] | None:
+        """
+        Find converter for an object which is already the target type of collection, but
+        has items which need to be converted. Returns the converter along with the
+        specific target annotation.
+
+        Only considers converters which state the item types of their target. Others may
+        not convert the items, so it's left to converters for the items themselves.
+        """
+        for target_annotation in _flatten_union(frame.target_annotation):
+            if not (
+                issubclass(target_annotation.concrete_type, COLLECTION_TYPES)
+                and target_annotation.check_instance(obj, recurse=False)
+            ):
+                continue
+            for converter in self.__find_converters(obj, frame, target_annotation):
+                if converter.target_annotation.args and _has_item_types(
+                    converter.target_annotation
+                ):
+                    # no conversion needed if object is already valid; only checked if
+                    # there's a converter since it can be expensive
+                    if frame.target_annotation.check_instance(obj):
+                        return None
+                    return converter, target_annotation
+        return None
+
+    def __find_converters(
         self, obj: object, frame: FrameT, target_annotation: Annotation
-    ) -> BaseTypeConverter | None:
+    ) -> Iterator[BaseTypeConverter]:
+        """
+        Find all matching converters in order of precedence.
+        """
         # try converters from annotation extras first (Annotated[])
         extras = (
             target_annotation.extras
@@ -420,13 +471,37 @@ class BaseConversionEngine[
             if isinstance(extra, BaseTypeConverter) and extra._check_convert(
                 obj, frame.source_annotation, target_annotation
             ):
-                return extra
+                yield extra
 
         for registry in itertools.chain(
             (self.__user_registry,), self._get_builtin_registries(frame)
         ):
-            if converter := registry.find(
+            yield from registry._find_all(
                 obj, frame.source_annotation, target_annotation
-            ):
-                return converter
-        return None
+            )
+
+
+def _flatten_union(annotation: Annotation) -> Iterator[Annotation]:
+    """
+    Get members of a union, including nested ones, or the annotation itself if it's not
+    a union.
+    """
+    if annotation.is_union:
+        for arg in annotation.arg_annotations:
+            yield from _flatten_union(arg)
+    else:
+        yield annotation
+
+
+def _has_item_types(annotation: Annotation) -> bool:
+    """
+    Check whether the annotation states the types of all items at each level, e.g.
+    `list[str]` rather than `list`, `list[Any]`, or `list[list]`.
+    """
+    if annotation.raw is Any:
+        return False
+    if annotation.args:
+        return all(_has_item_types(a) for a in annotation.arg_annotations)
+    return annotation.concrete_type not in COLLECTION_TYPES and not getattr(
+        annotation.concrete_type, "__parameters__", ()
+    )

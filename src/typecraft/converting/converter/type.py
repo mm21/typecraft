@@ -5,7 +5,7 @@ Interface for type-based converters.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -286,11 +286,7 @@ class BaseTypeConverterRegistry[ConverterT: BaseTypeConverter](ABC):
         Find the first converter that can handle the conversion, traversing converters
         in reverse order from the order in which they were registered.
         """
-        assert not target_annotation.is_union
-        for converter in reversed(self._converters):
-            if converter._check_convert(obj, source_annotation, target_annotation):
-                return converter
-        return None
+        return next(self._find_all(obj, source_annotation, target_annotation), None)
 
     def extend(self, converters: Sequence[ConverterT]):
         """
@@ -298,6 +294,21 @@ class BaseTypeConverterRegistry[ConverterT: BaseTypeConverter](ABC):
         """
         for converter in converters:
             self._register_converter(converter)
+
+    def _find_all(
+        self,
+        obj: object,
+        source_annotation: Annotation,
+        target_annotation: Annotation,
+    ) -> Iterator[ConverterT]:
+        """
+        Find all converters that can handle the conversion, in the same order as
+        `find()`.
+        """
+        assert not target_annotation.is_union
+        for converter in reversed(self._converters):
+            if converter._check_convert(obj, source_annotation, target_annotation):
+                yield converter
 
     def _register_converter(self, converter: ConverterT):
         """

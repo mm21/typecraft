@@ -190,12 +190,12 @@ def test_parameterized_validator():
     # only convert lists of positive ints
     positive_validator = TypeValidator(
         list[int],
-        tuple[str, ...],
-        func=lambda obj: tuple(str(o) for o in obj),
+        list[str],
+        func=lambda obj: [str(o) for o in obj],
         predicate_func=lambda obj: all(o > 0 for o in obj),
     )
 
-    print(validate([1, 2, 3], tuple[str, ...], positive_validator))
+    print(validate([1, 2, 3], list[str], positive_validator))
 
 
 @mark.example

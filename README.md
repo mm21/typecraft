@@ -359,18 +359,20 @@ from typecraft.validating import TypeValidator
 # only convert lists of positive ints
 positive_validator = TypeValidator(
     list[int],
-    tuple[str, ...],
-    func=lambda obj: tuple(str(o) for o in obj),
+    list[str],
+    func=lambda obj: [str(o) for o in obj],
     predicate_func=lambda obj: all(o > 0 for o in obj),
 )
 
-print(validate([1, 2, 3], tuple[str, ...], positive_validator))
+print(validate([1, 2, 3], list[str], positive_validator))
 ```
 
 ```text
-('1', '2', '3')
+['1', '2', '3']
 ```
 <!-- pyprojkit-example-end -->
+
+A converter for a whole collection, like this one, takes precedence over converters for its items. It's only used if the object isn't already valid, and if its target type specifies the item types, e.g. `list[str]` rather than `list`. Otherwise, items are converted individually.
 
 Validators can be passed individually to `validate()` or grouped into a `TypeValidatorRegistry` for reuse. The same applies symmetrically to `TypeSerializer` and `TypeSerializerRegistry`.
 
