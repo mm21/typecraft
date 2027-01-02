@@ -574,3 +574,15 @@ def test_from_protocol():
 
     result = extract_args(Concrete, ProtocolTest)
     assert result == (int,)
+
+
+def test_pydantic_metadata():
+    """
+    Test extracting args from a Pydantic-style generic class, which stores them as
+    metadata instead of using a generic alias.
+    """
+
+    class IntPydanticContainer(BaseContainer[Any]):
+        __pydantic_generic_metadata__ = {"origin": BaseContainer, "args": (int,)}
+
+    assert extract_arg(IntPydanticContainer, BaseContainer, "T") is int

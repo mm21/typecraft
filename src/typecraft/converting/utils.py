@@ -149,7 +149,10 @@ def convert_to_set(
 
     # extract item annotations
     source_item_anns = _extract_value_item_anns(sized_obj, frame.source_annotation)
-    target_item_ann = _extract_value_item_ann(frame.target_annotation, set)
+    target_item_ann = _extract_value_item_ann(
+        frame.target_annotation,
+        frozenset if issubclass(target_type, frozenset) else set,
+    )
 
     # create set of validated items
     converted_objs = {

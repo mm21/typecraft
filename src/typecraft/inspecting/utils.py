@@ -22,10 +22,8 @@ def robust_issubclass(cls: type, class_or_tuple: type | tuple[type, ...], /) -> 
     # make sure the user passed types; don't want to mask that reason for TypeError
     if not isinstance(cls, type):
         raise TypeError(f"safe_issubclass() arg 1 must be a class: {cls}")
-    if (
-        isinstance(class_or_tuple, tuple)
-        and not all(isinstance(c, type) for c in class_or_tuple)
-    ) or not isinstance(class_or_tuple, type):
+    classes = class_or_tuple if isinstance(class_or_tuple, tuple) else (class_or_tuple,)
+    if not all(isinstance(c, type) for c in classes):
         raise TypeError(
             f"safe_issubclass() arg 2 must be a class or tuple of classes: {class_or_tuple}"
         )
@@ -34,10 +32,7 @@ def robust_issubclass(cls: type, class_or_tuple: type | tuple[type, ...], /) -> 
         is_subclass = issubclass(cls, class_or_tuple)
     except TypeError:
         # check for protocol with non-method members
-        tuple_ = (
-            class_or_tuple if isinstance(class_or_tuple, tuple) else (class_or_tuple,)
-        )
-        for c in tuple_:
+        for c in classes:
             if Protocol in c.__mro__:
                 protocol_attrs = getattr(c, "__protocol_attrs__", None)
                 assert isinstance(protocol_attrs, set)

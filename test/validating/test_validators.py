@@ -539,3 +539,34 @@ def _create_frame(
         params=params or ValidationParams(),
         context=None,
     )
+
+
+def test_unresolved_type_params():
+    """
+    Test subclass which doesn't specify source and target types.
+    """
+
+    class MyValidator[T](BaseGenericTypeValidator[T, int]):
+        def convert(self, obj: T, frame: ValidationFrame) -> int:
+            raise NotImplementedError
+
+    with raises(TypeError, match="cannot have unresolved TypeVars: got SourceT="):
+        MyValidator()
+
+
+def test_repr():
+    """
+    Test string representations.
+    """
+    validator = TypeValidator(str, int)
+    registry = TypeValidatorRegistry(validator)
+    engine = ValidationEngine(registry=registry)
+
+    assert engine.registry is registry
+    assert repr(registry) == f"ValidatorRegistry(validators=({validator},))"
+    assert repr(engine) == f"ValidationEngine(registry={registry})"
+    assert repr(EmailValidator()) == "EmailValidator()"
+    assert (
+        repr(_create_frame(str, int))
+        == f"ValidationFrame(source={Annotation(str)}, target={Annotation(int)}, path=())"
+    )

@@ -167,12 +167,8 @@ class GenericConverterMixin[SourceT, TargetT, FrameT: BaseConversionFrame](
     def _get_annotations(self) -> tuple[Annotation, Annotation]:
         # get annotations from type params
         arg_map = extract_arg_map(type(self), BaseTypeConverter)
-        source_type = arg_map.get("SourceT")
-        target_type = arg_map.get("TargetT")
-        if not (source_type and target_type):
-            raise TypeError(
-                f"Converter class {type(self)} must be parameterized with source and target types"
-            )
+        source_type = arg_map["SourceT"]
+        target_type = arg_map["TargetT"]
 
         if isinstance(source_type, TypeVar) or isinstance(target_type, TypeVar):
             raise TypeError(

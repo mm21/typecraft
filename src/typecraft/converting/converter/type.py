@@ -7,15 +7,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cached_property
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from ...inspecting.annotations import Annotation
-from ...inspecting.generics import extract_arg
 from .base import BaseConversionFrame
-
-if TYPE_CHECKING:
-    pass
 
 __all__ = [
     "MatchSpec",
@@ -309,14 +304,3 @@ class BaseTypeConverterRegistry[ConverterT: BaseTypeConverter](ABC):
         Register a converter object.
         """
         self._converters.append(converter)
-
-    @cached_property
-    def _converter_cls(self) -> type[ConverterT]:
-        converter_cls = extract_arg(
-            type(self),
-            BaseTypeConverterRegistry,
-            "ConverterT",
-            # cast since abstract classes can't be passed as type[T]
-            cast(type[BaseTypeConverter], BaseTypeConverter),
-        )
-        return cast(type[ConverterT], converter_cls)

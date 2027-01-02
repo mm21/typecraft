@@ -4,7 +4,10 @@ Test end-to-end serialization via APIs.
 
 from typing import Any, Literal
 
-from typecraft.serializing import TypeSerializer, serialize
+from pytest import raises
+
+from typecraft.exceptions import SerializationError
+from typecraft.serializing import TypeSerializer, TypeSerializerRegistry, serialize
 
 
 def test_primitives():
@@ -129,3 +132,55 @@ def test_custom():
     serializer = TypeSerializer(CustomClass, int, func=lambda obj: obj.value)
     result = serialize(obj, serializer)
     assert result == 42
+
+
+def test_nested_invalid():
+    """
+    Test collections containing an object which can't be serialized.
+    """
+
+    class NonSerializable:
+        def __repr__(self) -> str:
+            return type(self).__name__
+
+    obj = NonSerializable()
+    for collection in ((1, obj), {obj}):
+        with raises(SerializationError) as exc_info:
+            serialize(collection)
+
+        assert len(exc_info.value.errors) == 1
+        assert exc_info.value.errors[0].obj is obj
+
+
+def test_set_not_comparable():
+    """
+    Test set containing an object which can't be sorted.
+    """
+
+    class NotComparable(int):
+        __lt__ = None  # type: ignore
+
+    with raises(SerializationError, match="Object '1' does not support comparison"):
+        serialize({NotComparable(1)})
+
+    assert serialize({NotComparable(1)}, sort_sets=False) == [1]
+
+
+def test_source_type_mismatch():
+    """
+    Test object which doesn't match the length of the source type.
+    """
+    with raises(SerializationError, match="Tuple length mismatch: expected 1 from"):
+        serialize((1, 2), source_type=tuple[int])
+
+
+def test_registry():
+    """
+    Test registering a serializer.
+    """
+    serializer = TypeSerializer(complex, str, func=lambda obj: str(obj))
+    registry = TypeSerializerRegistry()
+    registry.register(serializer)
+
+    assert registry.serializers == (serializer,)
+    assert serialize([1j], registry=registry) == ["1j"]

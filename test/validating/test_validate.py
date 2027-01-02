@@ -2,13 +2,14 @@
 Test end-to-end validation via APIs.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from types import NoneType
 from typing import Annotated, Any, Literal
 
 from pytest import raises
 
 from typecraft.converting.builtin_converters import (
+    FROZENSET_VALIDATOR,
     LIST_VALIDATOR,
     SET_VALIDATOR,
     TUPLE_VALIDATOR,
@@ -16,6 +17,7 @@ from typecraft.converting.builtin_converters import (
 from typecraft.exceptions import ValidationError
 from typecraft.validating import (
     TypeValidator,
+    TypeValidatorRegistry,
     normalize_to_list,
     validate,
 )
@@ -33,6 +35,29 @@ class IntStrDict(dict[int, str]):
     """
     Dict subclass with int, str type parameters.
     """
+
+
+class IntTuple(tuple[int, ...]):
+    """
+    Tuple subclass with int type parameter.
+    """
+
+
+class IntSet(set[int]):
+    """
+    Set subclass with int type parameter.
+    """
+
+
+class IntFrozenSet(frozenset[int]):
+    """
+    Frozen set subclass with int type parameter.
+    """
+
+
+type StrFloatType = str | float
+
+type RecursiveType = list[RecursiveType] | int
 
 
 class MyInt(int):
@@ -327,3 +352,138 @@ def test_normalize_to_list():
 
     norm_obj2 = normalize_to_list(obj2, str, STR_VALIDATOR)
     assert norm_obj2 == ["1"]
+
+
+def test_collection_subclass_construct():
+    """
+    Test conversion to subclasses of each collection type.
+    """
+    for source, target, expected in (
+        (["1", 2], IntTuple, IntTuple((1, 2))),
+        (["1", 2], IntSet, IntSet({1, 2})),
+        (["1", 2], IntFrozenSet, IntFrozenSet({1, 2})),
+    ):
+        result = validate(source, target, TypeValidator(list, target), INT_VALIDATOR)
+        assert type(result) is target
+        assert result == expected
+
+
+def test_collection_subclass_no_construct():
+    """
+    Test that an instance of a collection subclass with invalid items isn't converted
+    without a validator to construct a new one.
+    """
+    objs: tuple[Any, ...] = (
+        IntList([0, "1"]),  # type: ignore
+        IntTuple((0, "1")),  # type: ignore
+        IntSet({0, "1"}),  # type: ignore
+        IntStrDict({"0": "a"}),  # type: ignore
+    )
+    for obj in objs:
+        target = type(obj)
+        with raises(ValidationError) as exc_info:
+            validate(obj, target, INT_VALIDATOR)
+
+        assert len(exc_info.value.errors) == 1
+        assert (
+            str(exc_info.value.errors[0].exc)
+            == f"Cannot construct instance of target type {target}; create a custom converter for it"
+        )
+
+
+def test_collection_invalid_items():
+    """
+    Test errors for invalid items in each collection type.
+    """
+    cases: tuple[tuple[Any, Any], ...] = (
+        ((0, "1"), tuple[int, ...]),
+        ({0, "1"}, set[int]),
+        ({0: "1"}, dict[int, int]),
+    )
+    for obj, target in cases:
+        with raises(ValidationError) as exc_info:
+            validate(obj, target)
+
+        assert [e.obj for e in exc_info.value.errors] == ["1"]
+
+
+def test_tuple():
+    """
+    Test tuples which are already valid, and those with the wrong length.
+    """
+    obj = (1, "a")
+    assert validate(obj, tuple[int, str]) is obj
+
+    with raises(ValidationError, match="Tuple length mismatch: expected 2 from target"):
+        validate((1, "a", 2), tuple[int, str])
+
+
+def test_nested_union():
+    """
+    Test selecting the matching type from a union nested via type alias.
+    """
+    assert validate([1, "a", 1.5], list[int | StrFloatType]) == [1, "a", 1.5]
+
+
+def test_unknown_item_type():
+    """
+    Test collections for which the item type can't be determined.
+    """
+
+    class CustomIterable:
+        def __iter__(self) -> Iterator[int]:
+            return iter((1, 2))
+
+    with raises(ValidationError, match="Could not determine collection type"):
+        validate(CustomIterable(), list[int], TypeValidator(CustomIterable, list))
+
+    with raises(ValidationError, match="Could not find item annotation of collection"):
+        validate((1, 2), list, LIST_VALIDATOR)
+
+    with raises(TypeError, match="Could not find item annotation of dict"):
+        validate({0: "a"}, dict)
+
+
+def test_cycle():
+    """
+    Test that an object containing itself raises an error.
+    """
+    obj: list[Any] = []
+    obj.append(obj)
+
+    with raises(ValidationError, match="Already processed object"):
+        validate(obj, RecursiveType)
+
+
+def test_invalid_converter():
+    """
+    Test validators which return an object of the wrong type.
+    """
+    return_str = TypeValidator(str, int, func=lambda obj: obj)
+    with raises(ValidationError, match=r"failed: got a \(<class 'str'>\)"):
+        validate("a", int, return_str)
+
+    return_str_list = TypeValidator(str, list[int], func=lambda obj: [obj])
+    with raises(ValidationError, match=r"failed: got \['a'\] \(<class 'list'>\)"):
+        validate("a", list[int], return_str_list)
+
+
+def test_validators_with_registry():
+    """
+    Test passing validators in addition to a registry.
+    """
+    registry = TypeValidatorRegistry(INT_VALIDATOR)
+    result = validate(("1", "2"), list[int], LIST_VALIDATOR, registry=registry)
+    assert result == [1, 2]
+
+    # passed registry isn't modified
+    assert registry.validators == (INT_VALIDATOR,)
+
+
+def test_frozenset():
+    """
+    Test validating and converting to a frozen set.
+    """
+    obj = frozenset({1, 2})
+    assert validate(obj, frozenset[int]) is obj
+    assert validate([1, "2"], frozenset[int], FROZENSET_VALIDATOR, INT_VALIDATOR) == obj

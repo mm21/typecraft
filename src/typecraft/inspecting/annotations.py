@@ -323,7 +323,7 @@ class Annotation:
         if len(my_args) < len(other_args):
             my_args += [ANY] * (len(other_args) - len(my_args))
         elif len(other_args) < len(my_args):
-            my_args += [ANY] * (len(my_args) - len(other_args))
+            other_args += [ANY] * (len(my_args) - len(other_args))
 
         return all(
             my_arg.equals(other_arg, match_any=match_any)
@@ -375,8 +375,8 @@ class Annotation:
         Note: The annotation `int` represents instances of int (not callable). The
         annotation `type[int]` represents the type itself (callable).
         """
-        # only type[X] annotations represent callable types
-        if self.origin is not type:
+        # only type and type[X] annotations represent callable types
+        if type not in (self.raw, self.origin):
             return False
 
         assert not self.is_callable and other.is_callable
