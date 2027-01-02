@@ -2,7 +2,7 @@
 Test end-to-end serialization via APIs.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pytest import raises
 
@@ -203,3 +203,15 @@ def test_collection_converter():
     obj = [1]
     unused = TypeSerializer(list[int], list[str], func=lambda obj: ["unused"])
     assert serialize(obj, unused) is obj
+
+
+def test_source_type_union():
+    """
+    Test selecting the member of a source type union for which the object is valid.
+    """
+    serializer = TypeSerializer(complex, str, func=lambda obj: f"#{obj}")
+    source_type: Any = (
+        list[Annotated[bytes, None]] | list[Annotated[complex, serializer]]
+    )
+
+    assert serialize([1j], source_type=source_type) == ["#1j"]
