@@ -59,6 +59,8 @@ class IntFrozenSet(frozenset[int]):
 
 type StrFloatType = str | float
 
+type ListUnionType = list[bytes] | list[int]
+
 type RecursiveType = list[RecursiveType] | int
 
 
@@ -425,6 +427,60 @@ def test_nested_union():
     Test selecting the matching type from a union nested via type alias.
     """
     assert validate([1, "a", 1.5], list[int | StrFloatType]) == [1, "a", 1.5]
+
+
+def test_union_member_selection():
+    """
+    Test that the first union member for which the whole object is valid is selected.
+    """
+    cases: tuple[tuple[Any, Any], ...] = (
+        ([1], list[str] | list[int]),
+        ({"a": 1}, dict[str, str] | dict[str, int]),
+        ({1}, set[str] | set[int]),
+        (frozenset({1}), frozenset[str] | frozenset[int]),
+        ((1,), tuple[str, ...] | tuple[int, ...]),
+        ((1, 2), tuple[int] | tuple[int, int]),
+        ([1], list[str] | list[int] | None),
+        (None, list[str] | list[int] | None),
+        ([1], list[str] | ListUnionType),
+        ([1.5], ListUnionType | list[float]),
+        ([[1]], list[list[str] | list[int]]),
+        ([[1], ["a"]], list[list[str]] | list[list[str] | list[int]]),
+        # empty collections are valid for any member
+        ([], list[str] | list[int]),
+        # bool is also an int
+        (True, int | bool),
+        ([True], list[str] | list[int] | list[bool]),
+    )
+    for obj, target in cases:
+        assert validate(obj, target) is obj
+
+        # already valid, so not converted to an earlier member
+        assert validate(obj, target, STR_VALIDATOR) is obj
+
+
+def test_union_member_selection_conversion():
+    """
+    Test that the first matching member is used if the object isn't valid for any.
+    """
+    target: Any = list[str] | list[int]
+    assert validate([1, "a"], target, STR_VALIDATOR) == ["1", "a"]
+
+    with raises(ValidationError) as exc_info:
+        validate([1, "a"], target)
+    assert [e.path for e in exc_info.value.errors] == ["[0]"]
+
+
+def test_union_member_selection_cycle():
+    """
+    Test that an object containing itself raises an error if it matches multiple
+    members.
+    """
+    obj: list[Any] = []
+    obj.append(obj)
+
+    with raises(ValidationError, match="Already processed object"):
+        validate(obj, RecursiveType | list[str])
 
 
 def test_unspecified_item_type():

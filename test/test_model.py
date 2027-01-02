@@ -729,3 +729,29 @@ def test_serialize_nested():
         "inner": {"a-alias": "1"},
         "inners": [{"a-alias": "1"}],
     }
+
+
+def test_union_of_collections():
+    """
+    Test field with a union of collections, including of models.
+    """
+
+    class First(BaseModel):
+        a: int
+
+    class Second(BaseModel):
+        a: int
+
+    class UnionFieldTest(BaseModel):
+        value: list[First] | list[Second] | dict[str, First] | dict[str, Second] | None
+
+    second = Second(a=1)
+    for value in ([second], {"a": second}, None, []):
+        assert UnionFieldTest(value=value).value is value  # type: ignore
+
+    # mappings aren't valid for any member, so are converted to the first one
+    model = UnionFieldTest.model_validate(
+        {"value": [{"a": 1}]}, params=ValidationParams(use_builtin_validators=True)
+    )
+    assert isinstance(model.value, list)
+    assert type(model.value[0]) is First

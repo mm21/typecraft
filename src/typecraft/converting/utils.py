@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import itertools
 from collections.abc import Generator, Iterable, Mapping, Sized
 from typing import Any, TypeVar
@@ -253,18 +254,25 @@ def select_ann_from_union(obj: object, union: Annotation) -> Annotation:
     """
     Select the annotation from the union which matches the given object.
 
+    Prefers the first member for which the whole object is valid, including items of
+    collections. If there's none, e.g. since items need to be converted, selects the
+    first one which matches the object itself.
+
     At this point this should always succeed; the object was previously confirmed to
     match the annotation.
     """
     assert union.is_union
-    ann = next(
-        (a for a in union.arg_annotations if a.check_instance(obj, recurse=False)),
-        None,
-    )
-    assert ann
-    if ann.is_union:
-        return select_ann_from_union(obj, ann)
-    return ann
+    anns = [a for a in union.arg_annotations if a.check_instance(obj, recurse=False)]
+    assert anns
+
+    # only check items if needed since it can be expensive
+    ann = anns[0]
+    if len(anns) > 1:
+        # recursion error: object contains itself, which is handled upon conversion
+        with contextlib.suppress(RecursionError):
+            ann = next((a for a in anns if a.check_instance(obj)), ann)
+
+    return select_ann_from_union(obj, ann) if ann.is_union else ann
 
 
 def _extract_value_item_anns(
